@@ -38,8 +38,9 @@ export const config = {
   dryRun: num("DRY_RUN", 1) === 1,
   feeDestinationWallet: process.env.FEE_DESTINATION_WALLET || null,
   // SOL kept in the bot wallet for fees/rent; everything above this is swept
-  // to FEE_DESTINATION_WALLET after each harvest
-  solReserveLamports: BigInt(num("SOL_RESERVE_LAMPORTS", 100_000_000)),
+  // to FEE_DESTINATION_WALLET after each harvest. Sweep re-reads the LIVE
+  // balance right before transferring, so the reserve is always honored.
+  solReserveLamports: BigInt(num("SOL_RESERVE_LAMPORTS", 250_000_000)),
   // sweep trigger: wallet SOL balance + claimable fees must reach this before
   // anything is transferred to FEE_DESTINATION_WALLET
   sweepThresholdLamports: BigInt(num("SWEEP_THRESHOLD_LAMPORTS", 1_000_000_000)),

@@ -46,6 +46,16 @@ export function claimableFeeTBB(pos) {
 
 // ---------------------------------------------------------------- actions
 
+/** Live SOL balance of the bot wallet (0n on RPC failure). */
+export async function walletSOLBalance(conn, walletPubkey) {
+  try {
+    return BigInt(await conn.getBalance(walletPubkey));
+  } catch (e) {
+    console.warn(`  WARN: SOL balance read failed: ${e.message}`);
+    return 0n;
+  }
+}
+
 /**
  * Deposit TBB-only at the current active bin, spanning [active .. active+100].
  * One-sided X: all TBB lands in the active bin and the bins above (sell-side
@@ -278,7 +288,10 @@ export async function sweepSOL(conn, wallet, { force = false } = {}) {
   const dest = new PublicKey(config.feeDestinationWallet);
   if (dest.equals(wallet.publicKey)) return; // same wallet, nothing to do
 
-  const balance = BigInt(await conn.getBalance(wallet.publicKey));
+  // FRESH balance right before sweeping — after a remove/claim the wallet's
+  // actual lamports are what matters for the operating reserve, and the
+  // snapshot passed in was taken before any harvest cycle paid out.
+  const balance = await walletSOLBalance(conn, wallet.publicKey);
   if (!force && balance < config.sweepThresholdLamports) {
     console.log(`  sweep: holding — ${fmtSOL(balance)} SOL < ${fmtSOL(config.sweepThresholdLamports)} threshold`);
     return;
