@@ -1,0 +1,20 @@
+// Raw hex dump + field decode of the corrupted stake account
+import { Connection, PublicKey } from '@solana/web3.js';
+const RPC = 'https://maud-njww5y-fast-mainnet.helius-rpc.com';
+const conn = new Connection(RPC, 'confirmed');
+const stakeAcct = new PublicKey('5uiDpvwP5DyBA3tY7d1EYNz6vUxjRQJtTFWqiwJTcuv2');
+const info = await conn.getAccountInfo(stakeAcct);
+const d = Buffer.from(info.data);
+console.log('len:', d.length);
+console.log('disc:', d.subarray(0, 8).toString('hex'));
+console.log('staker:', new PublicKey(d.subarray(8, 40)).toBase58());
+console.log('pool:', new PublicKey(d.subarray(40, 72)).toBase58());
+console.log('amount:', Number(d.readBigUInt64LE(72)) / 1e6);
+console.log('tier:', d.readUInt8(80));
+console.log('apr_bps:', d.readUInt16LE(81));
+console.log('start_ts:', new Date(Number(d.readBigInt64LE(83)) * 1000).toISOString());
+console.log('unlock_ts:', new Date(Number(d.readBigInt64LE(91)) * 1000).toISOString());
+console.log('interest:', Number(d.readBigUInt64LE(99)) / 1e6);
+console.log('stake_index:', d.readBigUInt64LE(107));
+console.log('bump:', d.readUInt8(115));
+console.log('\nfull hex:', d.toString('hex'));

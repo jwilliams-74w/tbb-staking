@@ -38,7 +38,7 @@ export const UserDashboard: FC<{ refreshKey?: number }> = ({ refreshKey }) => {
     setUnstaking(stake.address.toBase58());
     setStatus(null);
     try {
-      const tx = await buildUnstakeTx(publicKey, stake.address);
+      const tx = await buildUnstakeTx(connection, publicKey, stake.address);
       tx.feePayer = publicKey;
       tx.recentBlockhash = (await connection.getLatestBlockhash()).blockhash;
       let sig: string;

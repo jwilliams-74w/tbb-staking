@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TBB LP Bot — Live Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#0b0907; --panel:#15110d; --panel-2:#1d1812; --line:#2c241b;
+  --bone:#f4ede4; --bull:#ff8c00; --bull-hi:#ffb347; --bull-dark:#cc6f00;
+  --dust:#5b5146; --gain:#3ddc84; --loss:#ff5c5c;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+  font-family:Inter,system-ui,sans-serif; color:var(--bone); min-height:100vh;
+  background:
+    radial-gradient(1200px 600px at 50% -200px, #ff8c0024, transparent 70%),
+    radial-gradient(800px 400px at 100% 0, #ff4d1a0f, transparent 70%),
+    var(--ink);
+}
+header{
+  position:sticky; top:0; z-index:40; border-bottom:1px solid var(--line);
+  background:rgba(11,9,7,.8); backdrop-filter:blur(12px);
+  display:flex; align-items:center; justify-content:space-between; padding:.75rem 1.25rem;
+}
+.brand{display:flex;align-items:center;gap:.6rem}
+.logo{width:2.1rem;height:2.1rem;border-radius:50%;background:var(--bull);display:flex;align-items:center;justify-content:center;font-size:1.15rem;box-shadow:0 0 12px rgba(255,140,0,.4)}
+h1{font-family:Anton,sans-serif;text-transform:uppercase;font-size:1.15rem;letter-spacing:.02em}
+.sub{font-size:.72rem;color:var(--dust)}
+.pill{display:inline-flex;align-items:center;gap:.5rem;padding:.25rem .75rem;border-radius:999px;border:1px solid rgba(255,140,0,.4);background:rgba(255,140,0,.1);color:var(--bull-hi);font-size:.75rem;font-weight:600}
+.live-dot{width:.5rem;height:.5rem;border-radius:50%;background:var(--gain);animation:pulse-dot 1.6s ease-in-out infinite}
+@keyframes pulse-dot{0%,100%{opacity:1}50%{opacity:.4}}
+main{max-width:1080px;margin:0 auto;padding:1.5rem 1.25rem 3rem}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:.9rem;margin-bottom:1.25rem}
+.card{background:linear-gradient(180deg,var(--panel-2),var(--panel));border:1px solid var(--line);border-radius:18px;padding:1rem 1.1rem}
+.card.glow{box-shadow:0 0 0 1px rgba(255,140,0,.35),0 20px 60px -20px rgba(255,140,0,.35)}
+.label{font-size:.68rem;color:var(--dust);text-transform:uppercase;letter-spacing:.0625em;margin-bottom:.35rem}
+.value{font-family:'JetBrains Mono',monospace;font-weight:700;font-size:1.35rem;font-variant-numeric:tabular-nums}
+.value small{font-size:.8rem;color:var(--dust);font-weight:400}
+.value.gain{color:var(--gain)} .value.bull{color:var(--bull)}
+.pos-head{display:flex;align-items:center;justify-content:space-between;margin:1.5rem 0 .75rem}
+.pos-head h2{font-family:Anton,sans-serif;text-transform:uppercase;font-size:1rem;letter-spacing:.03em}
+table{width:100%;border-collapse:collapse;font-size:.85rem}
+td,th{padding:.55rem .5rem;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--dust);text-transform:uppercase;font-size:.65rem;letter-spacing:.06em}
+td.num{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+a{color:var(--bull-hi);text-decoration:none} a:hover{color:var(--bull)}
+.tag{display:inline-block;padding:.1rem .5rem;border-radius:999px;font-size:.68rem;font-weight:600}
+.tag.deposit{background:rgba(255,140,0,.12);color:var(--bull-hi)}
+.tag.harvest{background:rgba(61,220,132,.12);color:var(--gain)}
+.tag.sweep{background:rgba(61,220,132,.12);color:var(--gain)}
+.muted{color:var(--dust)}
+footer{border-top:1px solid var(--line);margin-top:2rem;padding-top:1rem;font-size:.72rem;color:var(--dust)}
+.err{color:var(--loss)}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">🐂</div>
+    <div>
+      <h1>The Bitcoin Bull — LP Bot</h1>
+      <div class="sub">Meteora DLMM · TBB-SOL · bin step 100 · 1% fee</div>
+    </div>
+  </div>
+  <div class="pill"><span class="live-dot"></span><span id="hdr-status">LIVE</span></div>
+</header>
+<main>
+  <div class="stats">
+    <div class="card glow">
+      <div class="label">SOL earned & swept to treasury</div>
+      <div class="value gain" id="swept">—</div>
+    </div>
+    <div class="card glow">
+      <div class="label">Win rate (winning cycles)</div>
+      <div class="value bull" id="winpct">—</div>
+      <div class="sub" id="winsub">—</div>
+    </div>
+    <div class="card">
+      <div class="label">Position TBB in pool</div>
+      <div class="value bull" id="pos-tbb">—</div>
+    </div>
+    <div class="card">
+      <div class="label">Claimable fees now</div>
+      <div class="value" id="fees">—</div>
+    </div>
+    <div class="card">
+      <div class="label">Pool price (SOL/TBB)</div>
+      <div class="value" id="price">—</div>
+    </div>
+    <div class="card">
+      <div class="label">Active bin</div>
+      <div class="value" id="bin">—</div>
+    </div>
+    <div class="card">
+      <div class="label">Bot wallet</div>
+      <div class="value" id="wallet">—</div>
+    </div>
+  </div>
+
+  <div class="pos-head"><h2>Bot wallet</h2><span class="muted" id="pos-addr"></span></div>
+  <div class="card" style="margin-bottom:1.5rem">
+    <table>
+      <tbody>
+        <tr><td>SOL balance (operating reserve + harvested, pre-sweep)</td><td class="num" id="w-sol">—</td></tr>
+        <tr><td>TBB balance (idle, awaiting deposit)</td><td class="num" id="w-tbb">—</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="pos-head"><h2>Activity log</h2><span class="muted">deposits · harvests · sweeps</span></div>
+  <div class="card">
+    <table>
+      <thead><tr><th>Time</th><th>Action</th><th>Detail</th><th>Tx</th></tr></thead>
+      <tbody id="events"><tr><td colspan="4" class="muted">loading…</td></tr></tbody>
+    </table>
+  </div>
+
+  <footer>
+    Read-only monitoring — the dashboard never signs transactions. Position owner: <span id="ft-wallet"></span>
+  </footer>
+</main>
+<script>
+const F = {
+  tbb: raw => (Number(raw)/1e6).toLocaleString('en-US',{maximumFractionDigits:2}) + ' TBB',
+  sol: raw => (Number(raw)/1e9).toLocaleString('en-US',{maximumFractionDigits:6}) + ' SOL',
+  short: (s,n=6) => s ? s.slice(0,n) + '…' : '—',
+  time: iso => new Date(iso).toLocaleString(),
+};
+async function tick(){
+  try{
+    const s = await (await fetch('/api/state')).json();
+    document.getElementById('hdr-status').textContent = 'LIVE · ' + F.time(s.ts);
+    document.getElementById('swept').textContent = F.sol(s.sweptSOL);
+    document.getElementById('winpct').textContent = s.winPct === null
+      ? '—' : s.winPct.toFixed(0) + '%';
+    document.getElementById('winsub').textContent = s.winPct === null
+      ? 'no completed cycles yet' : s.cyclesWon + 'W / ' + (s.cyclesCompleted - s.cyclesWon) + 'L · ' + s.cyclesCompleted + ' cycle' + (s.cyclesCompleted === 1 ? '' : 's');
+    document.getElementById('pos-tbb').textContent = s.position ? F.tbb(s.position.tbb) : 'no position';
+    document.getElementById('fees').textContent = s.position
+      ? F.sol(s.position.feeSOL) + ' + ' + F.tbb(s.position.feeTBB) : '—';
+    document.getElementById('price').textContent = s.price.toExponential(4);
+    document.getElementById('bin').textContent = s.activeBinId + (s.position ? ` (pos ${s.position.lowerBinId}..${s.position.upperBinId})` : '');
+    document.getElementById('wallet').textContent = F.sol(s.walletSOL) + ' / ' + F.tbb(s.walletTBB);
+    document.getElementById('pos-addr').textContent = s.position ? F.short(s.position.address, 8) : '';
+    document.getElementById('w-sol').textContent = F.sol(s.walletSOL);
+    document.getElementById('w-tbb').textContent = F.tbb(s.walletTBB);
+    document.getElementById('ft-wallet').textContent = s.wallet;
+    const tb = document.getElementById('events');
+    if (!s.events.length){
+      tb.innerHTML = '<tr><td colspan="4" class="muted">No bot activity recorded yet.</td></tr>';
+    } else {
+      tb.innerHTML = s.events.slice().reverse().map(e => {
+        let detail = '', tag = e.type;
+        if (e.type==='deposit') detail = `${F.tbb(e.amountTBB)} into bin ${e.binId} @ price ${Number(e.pricePerLamport).toExponential(2)}`;
+        if (e.type==='harvest') detail = `removed bins ${e.fromBinId}..${e.toBinId}, claimed ${F.sol(e.feeSOL)} SOL fees`;
+        if (e.type==='sweep') detail = `${F.sol(e.lamports)} → ${F.short(e.to,6)}`;
+        return `<tr>
+          <td class="num muted">${F.time(e.ts)}</td>
+          <td><span class="tag ${e.type}">${e.type.toUpperCase()}</span></td>
+          <td>${detail}</td>
+          <td><a href="https://solscan.io/tx/${e.sig}" target="_blank">${F.short(e.sig,8)}</a></td>
+        </tr>`;
+      }).join('');
+    }
+  } catch (err) {
+    document.getElementById('hdr-status').textContent = 'OFFLINE';
+    document.getElementById('hdr-status').className = 'err';
+  }
+}
+tick();
+setInterval(tick, 10000);
+</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 // Hand-rolled Anchor instruction encoding for tbb_staking (IDL-free).
 import { Connection, PublicKey, SystemProgram, Transaction, TransactionInstruction } from '@solana/web3.js';
-import { TOKEN_2022_PROGRAM_ID, getAssociatedTokenAddressSync } from '@solana/spl-token';
+import { TOKEN_2022_PROGRAM_ID, getAssociatedTokenAddressSync, createAssociatedTokenAccountIdempotentInstruction } from '@solana/spl-token';
 
 export const PROGRAM_ID = new PublicKey(process.env.NEXT_PUBLIC_PROGRAM_ID || 'GWdCWaDbCJfBNzND3K4f8JMRCcv16sWSSapmp8cf1Khk');
 export const TBB_MINT = new PublicKey(process.env.NEXT_PUBLIC_TBB_MINT || '42cXQvAAr7hcPBPWAS4ocVtDyeJ4Fa6gRR2uG4gppump');
@@ -122,12 +122,26 @@ export async function buildStakeTx(conn: Connection, staker: PublicKey, amountUi
   return new Transaction().add(ix);
 }
 
-export async function buildUnstakeTx(staker: PublicKey, stakeAccount: PublicKey): Promise<Transaction> {
+export async function buildUnstakeTx(conn: Connection, staker: PublicKey, stakeAccount: PublicKey): Promise<Transaction> {
   const pool = getPoolPDA();
   const treasury = getTreasuryPDA();
   const vault = getVaultPDA(stakeAccount);
   const stakerAta = getAssociatedTokenAddressSync(TBB_MINT, staker, false, TOKEN_2022_PROGRAM_ID);
   const d = await disc('unstake');
+
+  const tx = new Transaction();
+  // A staker who zeroed & closed their TBB ATA while the stake was locked has no
+  // destination for the payout — the program then fails Anchor 3012
+  // AccountNotInitialized and every wallet (incl. Phantom) pre-simulation rejects.
+  // Idempotent create-ATA: creates it if missing, no-op otherwise.
+  const ataInfo = await conn.getAccountInfo(stakerAta);
+  if (!ataInfo) {
+    tx.add(
+      createAssociatedTokenAccountIdempotentInstruction(
+        staker, stakerAta, staker, TBB_MINT, TOKEN_2022_PROGRAM_ID,
+      ),
+    );
+  }
 
   const ix = new TransactionInstruction({
     programId: PROGRAM_ID,
@@ -143,7 +157,8 @@ export async function buildUnstakeTx(staker: PublicKey, stakeAccount: PublicKey)
     ],
     data: Buffer.from(d),
   });
-  return new Transaction().add(ix);
+  tx.add(ix);
+  return tx;
 }
 
 export interface UserStake {

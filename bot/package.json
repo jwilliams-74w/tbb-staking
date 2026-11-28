@@ -1,0 +1,26 @@
+{
+  "name": "tbb-dlmm-bot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Single-sided TBB liquidity manager for the Meteora DLMM TBB-SOL pool (bin step 100, 1% fee). Deposits TBB only; harvests fees (SOL); re-anchors liquidity at the current pool price after each harvest.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/daemon.mjs",
+    "status": "node src/cli.mjs status",
+    "rebalance": "node src/cli.mjs rebalance --execute",
+    "rebalance:dry": "node src/cli.mjs rebalance",
+    "deposit": "node src/cli.mjs deposit --execute",
+    "harvest": "node src/cli.mjs harvest --execute",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "@meteora-ag/dlmm": "^1.9.14",
+    "@solana/spl-token": "^0.4.15",
+    "@solana/web3.js": "^1.95.3",
+    "bn.js": "^5.2.1",
+    "dotenv": "^16.4.5"
+  }
+}

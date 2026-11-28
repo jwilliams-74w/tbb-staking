@@ -4,3 +4,6 @@ target/
 test-ledger/
 .env.local
 .DS_Store
+.keys/
+.env
+bot/logs/
