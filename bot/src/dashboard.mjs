@@ -7,8 +7,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadWalletKeypair } from "./config.mjs";
+import { config } from "./config.mjs";
 import { getConnection, getPool, snapshot, fmtTBB, fmtSOL } from "./lib.mjs";
-import { readEvents } from "./events.mjs";
+import { readEvents, sumSweptLamports, summarizeCycles, sumEarnings, dailyEarnings } from "./events.mjs";
 import { claimableFeeSOL, claimableFeeTBB, positionTBB, positionSOL } from "./strategy.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -26,18 +27,23 @@ async function getState(force = false) {
   if (!force && lastState && Date.now() - lastFetched < 10_000) return lastState;
   const snap = await snapshot(conn, dlmm, wallet.publicKey);
   const events = readEvents(200);
-  // cumulative SOL swept to the fee destination = the "earned" number
-  const sweptLamports = events
-    .filter(e => e.type === "sweep")
-    .reduce((a, e) => a + BigInt(e.lamports || "0"), 0n);
+  // cumulative SOL swept to the fee destination over the FULL history
+  // (readEvents(200) is a trailing window — sweeps older than the window
+  // would be lost, shrinking the "earned" total)
+  const sweptLamports = sumSweptLamports();
+  // TRUE earnings split (full history): LP fees vs TBB principal converted
+  // to SOL. sweptSOL alone conflates them (was ~99% disposition in the Dec 2
+  // pump); these two give the honest picture.
+  const earnings = sumEarnings();
 
   // win rate: a completed cycle = each harvest event. A cycle is a WIN when
   // the position accrued SOL-side value (traders bought our TBB, paying SOL
   // into the bin, incl. fees) — i.e. solSide > 0 at harvest time.
-  const harvests = events.filter(e => e.type === "harvest");
-  const wins = harvests.filter(e => BigInt(e.solSide || "0") > 0n
-    || BigInt(e.feeSOL || "0") > 0n).length;
-  const winPct = harvests.length ? (100 * wins / harvests.length) : null;
+  // Stats span the FULL event history, not the trailing 200-event window.
+  const cycleStats = summarizeCycles();
+  const harvests = cycleStats.completed;
+  const wins = cycleStats.won;
+  const winPct = harvests > 0n ? (100 * Number(wins) / Number(harvests)) : null;
   lastState = {
     ts: new Date().toISOString(),
     wallet: wallet.publicKey.toBase58(),
@@ -68,11 +74,32 @@ async function getState(force = false) {
       feeTBB: snap.allPositions.reduce((a, p) => a + claimableFeeTBB(p), 0n).toString(),
     } : null,
     sweptSOL: sweptLamports.toString(),
+    // earnings split over FULL history (raw lamports / raw TBB, 6 decimals)
+    feeSOLTotal: earnings.feeSOL.toString(),
+    feeTBBTotal: earnings.feeTBB.toString(),
+    solSideTotal: earnings.solSide.toString(),  // TBB principal converted to SOL
+    harvestCount: Number(earnings.harvests),
+    dailyEarnings: Object.fromEntries([...dailyEarnings()].map(([day, d]) => [day, {
+      feeSOL: d.feeSOL.toString(),
+      feeTBB: d.feeTBB.toString(),
+      solSide: d.solSide.toString(),
+    }])),
+    // sweep countdown inputs (from config, mirrored for the UI)
+    sweepThresholdLamports: config.sweepThresholdLamports.toString(),
+    solReserveLamports: config.solReserveLamports.toString(),
+    feeDestination: config.feeDestinationWallet,
+    sweepableNow: null, // filled below
     winPct,
-    cyclesCompleted: harvests.length,
-    cyclesWon: wins,
+    cyclesCompleted: Number(harvests),
+    cyclesWon: Number(wins),
     events,
   };
+  // sweep countdown: how close the wallet is to the next sweep.
+  // The bot sweeps when wallet SOL + claimable fees >= SWEEP_THRESHOLD_LAMPORTS
+  // (checked once per POLL_INTERVAL_SEC poll), so the countdown is fee-side.
+  const walletPlusFees = BigInt(snap.solLamports)
+    + snap.allPositions.reduce((a, p) => a + claimableFeeSOL(p), 0n);
+  lastState.sweepableNow = walletPlusFees.toString();
   lastFetched = Date.now();
   return lastState;
 }

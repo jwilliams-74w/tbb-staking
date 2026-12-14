@@ -259,8 +259,20 @@ export async function harvestAndReanchor(conn, dlmm, wallet, snap) {
   const fresh = await snapshotLite(conn, dlmm, wallet.publicKey);
 
   // re-deposit whatever TBB the wallet now holds (returned from the position;
-  // if traders consumed part of the bin, the returned amount reflects that)
-  const freshWalletTBB = await getWalletTBBAvailable(conn, wallet.publicKey);
+  // if traders consumed part of the bin, the returned amount reflects that).
+  // The RPC can serve a STALE token balance right after the remove confirms
+  // (the remove lands asynchronously in the ATA) — previously this read the
+  // pre-remove balance and redeposited only the IDLE TBB, leaving the just-
+  // returned TBB stranded for the next poll's fold-in. Read until two
+  // consecutive reads agree (max ~20s) so we always redeposit the FULL sum.
+  let freshWalletTBB = 0n;
+  let prev = -1n;
+  for (let i = 0; i < 8; i++) {
+    freshWalletTBB = await getWalletTBBAvailable(conn, wallet.publicKey);
+    if (freshWalletTBB === prev && freshWalletTBB > 0n) break; // stable
+    prev = freshWalletTBB;
+    await new Promise(r => setTimeout(r, 2500));
+  }
   if (freshWalletTBB > 0n) {
     console.log(`  re-anchoring at active bin ${fresh.activeBinId} (was ${snap.activeBinId}) — redepositing ${fmtTBB(freshWalletTBB)} TBB`);
     await depositOneSided(conn, dlmm, wallet, freshWalletTBB);

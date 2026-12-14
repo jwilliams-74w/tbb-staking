@@ -52,6 +52,8 @@ a{color:var(--bull-hi);text-decoration:none} a:hover{color:var(--bull)}
 .tag.harvest{background:rgba(61,220,132,.12);color:var(--gain)}
 .tag.sweep{background:rgba(61,220,132,.12);color:var(--gain)}
 .muted{color:var(--dust)}
+.bar{height:.4rem;border-radius:999px;background:#0d0a07;border:1px solid var(--line);margin-top:.6rem;overflow:hidden}
+.bar-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--bull-dark),var(--bull-hi));width:0%;transition:width .8s ease}
 footer{border-top:1px solid var(--line);margin-top:2rem;padding-top:1rem;font-size:.72rem;color:var(--dust)}
 .err{color:var(--loss)}
 </style>
@@ -70,8 +72,9 @@ footer{border-top:1px solid var(--line);margin-top:2rem;padding-top:1rem;font-si
 <main>
   <div class="stats">
     <div class="card glow">
-      <div class="label">SOL earned & swept to treasury</div>
+      <div class="label">Total SOL earned (fees + TBB sold)</div>
       <div class="value gain" id="swept">—</div>
+      <div class="sub" id="swept-sub">—</div>
     </div>
     <div class="card glow">
       <div class="label">Win rate (winning cycles)</div>
@@ -85,6 +88,12 @@ footer{border-top:1px solid var(--line);margin-top:2rem;padding-top:1rem;font-si
     <div class="card">
       <div class="label">Claimable fees now</div>
       <div class="value" id="fees">—</div>
+    </div>
+    <div class="card glow">
+      <div class="label">Next sweep countdown</div>
+      <div class="value bull" id="sweep-remaining">—</div>
+      <div class="bar"><div class="bar-fill" id="sweep-bar"></div></div>
+      <div class="sub" id="sweep-eta">sweeps at 1 SOL threshold · → treasury</div>
     </div>
     <div class="card">
       <div class="label">Pool price (SOL/TBB)</div>
@@ -129,11 +138,80 @@ const F = {
   short: (s,n=6) => s ? s.slice(0,n) + '…' : '—',
   time: iso => new Date(iso).toLocaleString(),
 };
+
+// ---- next-sweep countdown ----
+// The bot sweeps to treasury once wallet SOL + claimable fees >= SWEEP_THRESHOLD
+// (checked every poll, POLL_INTERVAL_SEC apart). We track the last SWEEP event;
+// between sweeps we accumulate fee events (harvests claim SOL into the wallet).
+let lastSweepTs = null;
+let feeAccrual = []; // {ts, lamports} fee events SINCE the last sweep
+
+function updateSweepCountdown(s){
+  const el = {
+    remaining: document.getElementById('sweep-remaining'),
+    bar:       document.getElementById('sweep-bar'),
+    eta:       document.getElementById('sweep-eta'),
+  };
+  if (!el.remaining || !s || s.sweepableNow === null) return;
+  const have    = Number(s.sweepableNow);          // wallet SOL + claimable fees (lamports)
+  const need    = Number(s.sweepThresholdLamports); // sweep trigger (lamports)
+  if (need <= 0) { el.remaining.textContent = '—'; el.eta.textContent = 'sweep disabled'; return; }
+  const missing = Math.max(0, need - have);
+  const pct     = Math.min(100, 100 * have / need);
+  el.remaining.textContent = have >= need
+    ? 'READY NOW'
+    : F.sol(String(missing)) + ' to go';
+  el.bar.style.width = pct.toFixed(1) + '%';
+  if (have >= need){
+    el.eta.textContent = `sweep fires on next bot poll · → ${F.short(s.feeDestination, 6)}`;
+    return;
+  }
+  // ETA from fee accrual pace since the last sweep (or last 24h of fee events).
+  const perSec = feeAccrual.length >= 1 ? sumRecentPerSec() : null;
+  el.eta.textContent = perSec && perSec > 0
+    ? '~' + humanDur(missing / perSec) + ' remaining (est. from recent fee pace)'
+    : `waiting for fee accrual · ${feeAccrual.length} fee event${feeAccrual.length===1?'':'s'} since last sweep`;
+  function sumRecentPerSec(){
+    const horizon = Date.now() - 24*60*60*1000;
+    const recent = feeAccrual.filter(e => Date.parse(e.ts) >= horizon);
+    if (!recent.length) return null;
+    const t0 = Math.min(...recent.map(e => Date.parse(e.ts)));
+    const t1 = Math.max(...recent.map(e => Date.parse(e.ts)));
+    const lam = recent.reduce((a,e)=>a+Number(e.lamports||0),0);
+    const span = Math.max(1, (t1 - t0) / 1000);
+    return lam / span; // lamports per second
+  }
+  function humanDur(sec){
+    sec = Math.max(0, Math.round(sec));
+    if (sec < 90) return sec + 's';
+    if (sec < 90*60) return Math.round(sec/60) + ' min';
+    if (sec < 48*3600) return Math.round(sec/3600) + ' hr';
+    return (sec/86400).toFixed(1) + ' days';
+  }
+}
+
+function trackFeeAccrual(s){
+  // Rebuild the since-last-sweep window from the event log on each tick.
+  const evs = (s.events || []).slice().sort((a,b) => Date.parse(a.ts) - Date.parse(b.ts));
+  lastSweepTs = null;
+  feeAccrual = [];
+  for (const e of evs){
+    if (e.type === 'sweep'){ lastSweepTs = e.ts; feeAccrual = []; }
+    else if ((e.type === 'harvest' || e.type === 'deposit') && e.feeSOL) feeAccrual.push({ ts: e.ts, lamports: e.feeSOL });
+  }
+}
+
 async function tick(){
   try{
     const s = await (await fetch('/api/state')).json();
     document.getElementById('hdr-status').textContent = 'LIVE · ' + F.time(s.ts);
-    document.getElementById('swept').textContent = F.sol(s.sweptSOL);
+    // Total SOL earned for the project = LP fees + SOL from TBB sold.
+    // Both count: monetizing TBB into SOL is the bot's job, and fees are the
+    // yield on top. Components shown so the mix is always visible.
+    const totalEarned = Number(s.feeSOLTotal) + Number(s.solSideTotal);
+    document.getElementById('swept').textContent = totalEarned.toFixed(4) + ' SOL';
+    document.getElementById('swept-sub').textContent =
+      `${F.sol(s.feeSOLTotal)} LP fees + ${F.sol(s.solSideTotal)} from TBB sold · ${F.sol(s.sweptSOL)} swept to treasury`;
     document.getElementById('winpct').textContent = s.winPct === null
       ? '—' : s.winPct.toFixed(0) + '%';
     document.getElementById('winsub').textContent = s.winPct === null
@@ -148,6 +226,8 @@ async function tick(){
     document.getElementById('w-sol').textContent = F.sol(s.walletSOL);
     document.getElementById('w-tbb').textContent = F.tbb(s.walletTBB);
     document.getElementById('ft-wallet').textContent = s.wallet;
+    trackFeeAccrual(s);
+    updateSweepCountdown(s);
     const tb = document.getElementById('events');
     if (!s.events.length){
       tb.innerHTML = '<tr><td colspan="4" class="muted">No bot activity recorded yet.</td></tr>';

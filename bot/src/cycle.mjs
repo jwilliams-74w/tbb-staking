@@ -45,33 +45,40 @@ export async function runCycle(conn, dlmm, wallet, snap) {
   // position exists — aggregate across ALL positions (wide ranges use 2+)
   const positionsLower = Math.min(...snap.allPositions.map(p => p.positionData.lowerBinId));
   const positionsUpper = Math.max(...snap.allPositions.map(p => p.positionData.upperBinId));
-  const maxBinIdExpected = snap.activeBinId + config.binsAboveActive;
   const lowerBin = positionsLower;
   const upperBin = positionsUpper;
   // harvest trigger: wallet SOL balance + claimable fees >= threshold (1 SOL)
   const walletPlusFees = BigInt(snap.solLamports) + feeSOL;
   const feesReady = walletPlusFees >= config.harvestFeeThresholdLamports;
 
-  // price-drop rule: current active bin lower than the one recorded last poll
+  // drift rule (spec: strategy.mjs header): the ladder floor (positionsLower)
+  // is our anchor; re-anchor only when the active bin has fallen >=
+  // DRIFT_REANCHOR_BINS below it. Wire the env knob in — previously ANY 1-bin
+  // dip triggered a full remove+re-deposit (~78 churns/day, 89% claiming zero
+  // fees, pulling liquidity right when dip-buyers arrive and pay fees).
   const lastPollBinId = state.lastPollBinId;
-  const priceDropped = lastPollBinId !== undefined && snap.activeBinId < lastPollBinId;
+  const droppedBins = positionsLower - snap.activeBinId; // >0 = price below ladder floor
+  const driftedTooFar = droppedBins >= config.driftReanchorBins;
+
+  const totalPosTBB = snap.allPositions.reduce((a, p) => a + positionTBB(p), 0n);
 
   console.log(
-    `state: active=${snap.activeBinId} (last poll ${lastPollBinId ?? "—"}) pos=[${lowerBin}..${upperBin}] ` +
+    `state: active=${snap.activeBinId} (anchor ${positionsLower}, last poll ${lastPollBinId ?? "—"}) pos=[${lowerBin}..${upperBin}] ` +
     `wallet+fees=${fmtSOL(walletPlusFees)} SOL (harvest at ${fmtSOL(config.harvestFeeThresholdLamports)}, ` +
     `sweep at ${fmtSOL(config.sweepThresholdLamports)}) ` +
-    `posTBB=${fmtTBB(positionTBB(snap.position))} feeTBB=${fmtTBB(feeTBB)} ` +
-    `${priceDropped ? "⚠️ PRICE DROPPED" : ""}`
+    `posTBB=${fmtTBB(totalPosTBB)} (all ${snap.allPositions.length} pos) feeTBB=${fmtTBB(feeTBB)} ` +
+    `${driftedTooFar ? `⚠️ DRIFTED ${droppedBins} bins below anchor (tolerance ${config.driftReanchorBins})` : ""}`
   );
 
   // record this poll's price as the new anchor (AFTER reading it for the rule)
   writeState({ lastPollBinId: snap.activeBinId, lastPollPrice: snap.activeBinPrice, ts: new Date().toISOString() });
 
-  // Case 2: price dropped since last poll → close & re-open at current price
-  if (priceDropped) {
-    console.log(`ACTION: re-anchor (price dropped: bin ${lastPollBinId} → ${snap.activeBinId})`);
+  // Case 2: price drifted >= DRIFT_REANCHOR_BINS below the ladder floor →
+  // close & re-open at current price (small wiggles stay in the pool earning)
+  if (driftedTooFar) {
+    console.log(`ACTION: re-anchor (drifted ${droppedBins} bins below anchor ${positionsLower} ≥ tolerance ${config.driftReanchorBins})`);
     await harvestAndReanchor(conn, dlmm, wallet, snap);
-    return { action: "reanchor", detail: `price drop bin ${lastPollBinId}→${snap.activeBinId}` };
+    return { action: "reanchor", detail: `drift ${droppedBins} bins below anchor (tol ${config.driftReanchorBins})` };
   }
 
   // Case 3: wallet+fees reached harvest threshold → harvest & re-anchor
@@ -118,15 +125,24 @@ export async function runCycle(conn, dlmm, wallet, snap) {
     }
   }
 
-  // Case 4: active bin left the position range entirely, OR the position shape
-  // is wrong (should span [active .. active+100]) → re-anchor
+  // Case 4: re-anchor only for real shape problems:
+  //   a) ladder width wrong (should span exactly BINS_ABOVE_ACTIVE from its floor)
+  //   b) price pumped ABOVE the ladder top — all TBB sold, position is dead
+  //   c) drift beyond tolerance (checked above as Case 2; kept here as a catch-all)
+  // Within-tolerance drift below the floor is fine — the remaining bins still
+  // sell TBB into buy pressure as the price recovers.
+  const ladderWidth = positionsUpper - positionsLower;
+  const priceAboveLadder = snap.activeBinId > positionsUpper;
   const shapeOK = snap.allPositions.length >= 1 &&
-    positionsUpper === maxBinIdExpected &&
-    positionsLower === snap.activeBinId;
-  if (!shapeOK || snap.activeBinId < positionsLower || snap.activeBinId > positionsUpper) {
-    const why = !shapeOK
-      ? `wrong shape (pos [${positionsLower}..${positionsUpper}], want [${snap.activeBinId}..${maxBinIdExpected}])`
-      : `active bin ${snap.activeBinId} outside position [${positionsLower}..${positionsUpper}]`;
+    ladderWidth === config.binsAboveActive &&
+    !priceAboveLadder &&
+    !driftedTooFar;
+  if (!shapeOK) {
+    const why = priceAboveLadder
+      ? `price pumped above ladder top (active ${snap.activeBinId} > ${positionsUpper}) — position fully sold`
+      : ladderWidth !== config.binsAboveActive
+        ? `wrong ladder width (pos [${positionsLower}..${positionsUpper}] = ${ladderWidth} bins, want ${config.binsAboveActive})`
+        : `drifted ${droppedBins} bins below anchor (tol ${config.driftReanchorBins})`;
     console.log(`ACTION: re-anchor (${why})`);
     await harvestAndReanchor(conn, dlmm, wallet, snap);
     return { action: "reanchor", detail: why };
