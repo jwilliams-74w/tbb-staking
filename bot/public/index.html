@@ -208,7 +208,9 @@ async function tick(){
     // Total SOL earned for the project = LP fees + SOL from TBB sold.
     // Both count: monetizing TBB into SOL is the bot's job, and fees are the
     // yield on top. Components shown so the mix is always visible.
-    const totalEarned = Number(s.feeSOLTotal) + Number(s.solSideTotal);
+    // NOTE: feeSOLTotal/solSideTotal are LAMPORTS — convert before display.
+    const LAMPORTS = 1e9;
+    const totalEarned = (Number(s.feeSOLTotal) + Number(s.solSideTotal)) / LAMPORTS;
     document.getElementById('swept').textContent = totalEarned.toFixed(4) + ' SOL';
     document.getElementById('swept-sub').textContent =
       `${F.sol(s.feeSOLTotal)} LP fees + ${F.sol(s.solSideTotal)} from TBB sold · ${F.sol(s.sweptSOL)} swept to treasury`;
