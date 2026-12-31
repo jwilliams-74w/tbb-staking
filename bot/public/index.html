@@ -196,7 +196,7 @@ body.widget-maxi::before{content:'';position:fixed;inset:0;background:rgba(5,3,2
   animation:chopspin .16s linear infinite}
 @keyframes chopspin{0%{transform:scaleX(1)}50%{transform:scaleX(.12)}100%{transform:scaleX(1)}}
 .chopper .tlamp{fill:#ff3355;animation:lampA .8s steps(2,jump-none) infinite}
-.cop-beam{position:absolute;width:34px;z-index:4;pointer-events:none;transform-origin:50% 0;
+.cop-beam{position:absolute;width:44px;z-index:4;pointer-events:none;transform-origin:50% 0;
   clip-path:polygon(38% 0,62% 0,100% 100%,0 100%);
   background:linear-gradient(180deg,rgba(255,255,210,.30),rgba(255,255,210,.02))}
 .chart{display:flex;align-items:stretch;gap:.55rem;padding:1rem .6rem .55rem;position:relative;z-index:5}
@@ -1063,7 +1063,9 @@ const Cops = (() => {
     chopEl.style.left = (st.chX * 100) + '%';
     const body = chopEl.querySelector('img');
     if (body) body.style.transform = st.wizX < st.chX ? 'scaleX(-1)' : '';
-    const cx = st.chX * W + 42, cy = .07 * H + 20;
+    // beam origin = chopper belly: element left is chX*W with a translate(-50%)
+    // centering it (chobob), body is 84×~40px → bottom-center is (chX*W, .07H+40)
+    const cx = st.chX * W, cy = .07 * H + 40;
     const wx = st.wizX * W, wy = H * (1 - .405) - 6;
     const dx = wx - cx, dy = wy - cy;
     beamEl.style.left = cx + 'px';
