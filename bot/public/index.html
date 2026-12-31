@@ -133,9 +133,10 @@ tr.sweep-row td{border-bottom-color:rgba(255,79,216,.25)}
 /* the traveler: RED Countach 5000 S (proper Lamborghini wedge — continuous
    nose→windshield line, flat roof, arch flares, NACA duct, louvered deck,
    rear wing on stanchion, phone-dial wheels) riding the curve (was a glowing
-   ball/comet until 12/29). Anchor = bottom-center so the wheels sit ON the
-   curve; offset-rotate 0 keeps the car level on slopes */
-.ride-svg #ride-comet{filter:drop-shadow(0 0 7px rgba(255,30,40,.85)) drop-shadow(0 0 20px rgba(255,60,60,.4));
+   ball/comet until 12/29, red Countach until 12/30). Now Jason's pixel-wizard
+   plush (12/30): tbb-wizard.png, luminance-cut sprite. Anchor = bottom-center so
+   the feet sit ON the curve; offset-rotate 0 keeps it level on slopes */
+.ride-svg #ride-comet{filter:drop-shadow(0 0 7px rgba(255,120,20,.9)) drop-shadow(0 0 20px rgba(255,80,10,.45));
   offset-rotate:0deg;transform-box:fill-box;transform-origin:50% 100%}
 /* full-window mode (12/29): click the widget → expands to the whole viewport;
    click again or Esc to restore. Backdrop dims the rest of the page. */
@@ -327,30 +328,7 @@ footer{border-top:1px solid var(--line);margin-top:2rem;padding-top:1rem;font-si
         <path class="ride-line" id="ride-line"/>
         <path class="ride-dash" id="ride-dash"/>
         <g id="ride-comet">
-          <circle cx="-9.5" cy="0" r="3.4" fill="#0c0413" stroke="rgba(255,207,36,.4)" stroke-width=".4"/>
-          <circle cx="-9.5" cy="0" r="1.9" fill="#ffd589"/>
-          <circle cx="-9.5" cy="0" r=".35" fill="#0c0413"/>
-          <circle cx="-9.5" cy="0" r=".38" fill="#0c0413" transform="translate(0,-1.05)"/>
-          <circle cx="-9.5" cy="0" r=".38" fill="#0c0413" transform="translate(1,-.32)"/>
-          <circle cx="-9.5" cy="0" r=".38" fill="#0c0413" transform="translate(.62,.84)"/>
-          <circle cx="-9.5" cy="0" r=".38" fill="#0c0413" transform="translate(-.62,.84)"/>
-          <circle cx="-9.5" cy="0" r=".38" fill="#0c0413" transform="translate(-1,-.32)"/>
-          <circle cx="10.5" cy="0" r="3.4" fill="#0c0413" stroke="rgba(255,207,36,.4)" stroke-width=".4"/>
-          <circle cx="10.5" cy="0" r="1.9" fill="#ffd589"/>
-          <circle cx="10.5" cy="0" r=".35" fill="#0c0413"/>
-          <circle cx="10.5" cy="0" r=".38" fill="#0c0413" transform="translate(0,-1.05)"/>
-          <circle cx="10.5" cy="0" r=".38" fill="#0c0413" transform="translate(1,-.32)"/>
-          <circle cx="10.5" cy="0" r=".38" fill="#0c0413" transform="translate(.62,.84)"/>
-          <circle cx="10.5" cy="0" r=".38" fill="#0c0413" transform="translate(-.62,.84)"/>
-          <circle cx="10.5" cy="0" r=".38" fill="#0c0413" transform="translate(-1,-.32)"/>
-          <path d="M -16.4 -8.7 L -11 -8.3 L -11.2 -9.3 L -16.7 -9.7 Z" fill="#e0141e" stroke="#4a0508" stroke-width=".5"/>
-          <path d="M -12.6 -8.15 L -11.8 -8.2 L -11 -6.2 L -11.9 -6.15 Z" fill="#4a0508"/>
-          <path d="M 15.5 0 L 17.2 -2.4 L 6.8 -6.3 L 1.6 -8.5 L -2.6 -8.7 L -5.8 -6.9 L -11.8 -6.3 L -15.6 -4.8 L -15.2 -1.6 L -13.2 0 A 3.7 3.7 0 0 0 -5.8 0 L 6.8 0 A 3.7 3.7 0 0 0 14.2 0 Z"
-                fill="#e0141e" stroke="#4a0508" stroke-width=".55"/>
-          <path d="M -2.4 -8.15 L 1.5 -8.3 L 5.4 -6.55 L 0.2 -6.35 Z" fill="#132030" stroke="#ffd589" stroke-width=".3"/>
-          <path d="M -6.1 -7 L -7.9 -6.75 L -7.7 -6.1 L -5.9 -6.25 Z" fill="#4a0508"/>
-          <path d="M 1.8 -4.7 L 5.6 -4.35 L 3.6 -3.5 Z" fill="#4a0508"/>
-          <path d="M -7.3 -5.9 L -8.1 -5.85 M -8.6 -5.8 L -9.4 -5.72 M -9.9 -5.66 L -10.7 -5.6" stroke="#4a0508" stroke-width=".5" stroke-linecap="round"/>
+          <image href="/tbb-wizard.png?v=1" x="-9.4" y="-30" width="18.8" height="30"/>
         </g>
       </svg>
       <canvas class="spark-canvas" id="spark-canvas"></canvas>
