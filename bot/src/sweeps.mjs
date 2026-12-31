@@ -120,7 +120,10 @@ export async function refreshChainSweeps(botWallet, rpcUrl) {
       if (lam > 0n) c.sweeps.push({ sig: s.signature, ts: (s.blockTime || 0) * 1000, lamports: lam.toString() });
       // persist progress as we go — a crash mid-scan must never redo earlier sigs
       if (decoded % 50 === 0) saveCache();
-      await new Promise((r) => setTimeout(r, 50)); // stay polite to the RPC
+      // gentle pacing: this runs concurrently with the trading cycle's own RPC
+      // traffic — at 50ms it hit ~20 RPS and starved the cycle into 429s (crashed
+      // the daemon 12/30). 300ms ≈ 3.3 RPS; 200 sigs still finish in ~60s.
+      await new Promise((r) => setTimeout(r, 300));
     }
     c.updatedAt = Date.now();
   } finally {

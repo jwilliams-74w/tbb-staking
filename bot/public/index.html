@@ -138,6 +138,24 @@ tr.sweep-row td{border-bottom-color:rgba(255,79,216,.25)}
    the feet sit ON the curve; offset-rotate 0 keeps it level on slopes */
 .ride-svg #ride-comet{filter:drop-shadow(0 0 7px rgba(255,120,20,.9)) drop-shadow(0 0 20px rgba(255,80,10,.45));
   offset-rotate:0deg;transform-box:fill-box;transform-origin:50% 100%}
+/* police cruiser (12/30, Jason-directed): chases the pixel wizard along the same
+   curve, trailing by a fixed gap (animation delay). Anchor rules identical to
+   the traveler. Red/blue light-bar lenses + soft halos alternate at cop-flash
+   cadence; the siren button toggles a Web-Audio wail (autoplay needs a click). */
+.ride-svg #ride-police{offset-rotate:0deg;transform-box:fill-box;transform-origin:50% 100%}
+.ride-svg #ride-police .pl-red{fill:#ff2b2b;animation:cop-red .4s steps(1) infinite}
+.ride-svg #ride-police .pl-blue{fill:#2a6cff;animation:cop-blue .4s steps(1) infinite}
+.ride-svg #ride-police .pl-red-halo{fill:#ff2b2b;animation:cop-red-halo .4s steps(1) infinite}
+.ride-svg #ride-police .pl-blue-halo{fill:#2a6cff;animation:cop-blue-halo .4s steps(1) infinite}
+@keyframes cop-red{0%,49%{opacity:1}50%,100%{opacity:.05}}
+@keyframes cop-blue{0%,49%{opacity:.05}50%,100%{opacity:1}}
+@keyframes cop-red-halo{0%,49%{opacity:.5}50%,100%{opacity:0}}
+@keyframes cop-blue-halo{0%,49%{opacity:0}50%,100%{opacity:.5}}
+.siren-btn{position:absolute;right:10px;top:8px;z-index:10;background:rgba(12,4,19,.78);
+  color:#ffd589;border:1px solid rgba(255,207,36,.4);border-radius:999px;cursor:pointer;
+  font:600 11px/1.2 ui-monospace,SFMono-Regular,monospace;padding:4px 11px;letter-spacing:.05em}
+.siren-btn.on{color:#8ab4ff;border-color:rgba(90,140,255,.7);animation:siren-pulse .4s steps(1) infinite}
+@keyframes siren-pulse{0%,49%{box-shadow:0 0 12px rgba(255,40,40,.85)}50%,100%{box-shadow:0 0 12px rgba(40,90,255,.85)}}
 /* full-window mode (12/29): click the widget → expands to the whole viewport;
    click again or Esc to restore. Backdrop dims the rest of the page. */
 .swept-card{cursor:zoom-in}
@@ -330,10 +348,18 @@ footer{border-top:1px solid var(--line);margin-top:2rem;padding-top:1rem;font-si
         <g id="ride-comet">
           <image href="/tbb-wizard.png?v=1" x="-9.4" y="-30" width="18.8" height="30"/>
         </g>
+        <g id="ride-police">
+          <image href="/tbb-police.png?v=1" x="-15" y="-13.8" width="30" height="13.8"/>
+          <circle class="pl-red-halo" cx="-4.1" cy="-10.4" r="4.8"/>
+          <circle class="pl-blue-halo" cx="-0.8" cy="-13" r="4.8"/>
+          <circle class="pl-red" cx="-4.1" cy="-10.4" r="1.6"/>
+          <circle class="pl-blue" cx="-0.8" cy="-13" r="1.6"/>
+        </g>
       </svg>
       <canvas class="spark-canvas" id="spark-canvas"></canvas>
       <canvas class="fw-canvas" id="fw-canvas"></canvas>
       <div class="chart" id="swept-chart"></div>
+      <button class="siren-btn" id="siren-btn" type="button">🚨 SIREN OFF</button>
     </div>
     <div class="flash-banner" id="flash-banner">💰 NEW SWEEP BANKED</div>
     <div class="mission rearm" id="rearm-banner"><div class="band">
@@ -541,7 +567,54 @@ function drawRideCurve(days, max){
     comet.animate([{ offsetDistance: '0%' }, { offsetDistance: '100%' }], { duration: 5200, iterations: Infinity, easing: 'ease-in-out' });
     try { comet.style.offsetPath = `path('${d}')`; } catch {}
   }
+  // police cruiser chases the wizard on the same path, trailing by a fixed gap
+  const police = document.getElementById('ride-police');
+  if (police){
+    try { police.style.offsetPath = `path('${d}')`; } catch {}
+    police.animate([{ offsetDistance: '0%' }, { offsetDistance: '100%' }], { duration: 5200, iterations: Infinity, easing: 'ease-in-out', delay: 900 });
+  }
 }
+
+// ---- police siren (12/30, Jason-directed) — Web-Audio classic wail; the 🚨
+// button toggles it (browsers block audio autoplay, so it starts on click).
+// Suspends when the tab is hidden, resumes on return. ----
+(() => {
+  const btn = document.getElementById('siren-btn');
+  if (!btn) return;
+  let ac = null, osc = null, lfo = null, lfoGain = null, gain = null;
+  function build(){
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    osc = ac.createOscillator(); osc.type = 'sawtooth'; osc.frequency.value = 940;
+    lfo = ac.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 0.55; // slow up-down wail
+    lfoGain = ac.createGain(); lfoGain.gain.value = 330;                        // sweep ±330Hz around 940
+    lfo.connect(lfoGain).connect(osc.frequency);
+    const flt = ac.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = 2600;
+    gain = ac.createGain(); gain.gain.value = 0;
+    osc.connect(flt).connect(gain).connect(ac.destination);
+    osc.start(); lfo.start();
+  }
+  btn.addEventListener('click', () => {
+    if (ac){ // ON → OFF: fade out, stop oscillators, drop the context
+      gain.gain.setTargetAtTime(0, ac.currentTime, 0.12);
+      const dying = ac, dOsc = osc, dLfo = lfo;
+      setTimeout(() => { try { dOsc.stop(); dLfo.stop(); } catch{} }, 500);
+      dying.onstatechange = null;
+      ac = null; osc = lfo = lfoGain = gain = null;
+      btn.classList.remove('on');
+      btn.textContent = '🚨 SIREN OFF';
+    } else { // OFF → ON
+      build();
+      if (ac.state === 'suspended') ac.resume();
+      gain.gain.setTargetAtTime(0.045, ac.currentTime, 0.25);
+      btn.classList.add('on');
+      btn.textContent = '🚨 SIREN ON';
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!ac) return;
+    if (document.hidden) ac.suspend(); else ac.resume();
+  });
+})();
 
 // ---- gold spark particles off the bars (canvas) ----
 // Emitters sit at each bar top; intensity scales with the day's share of the
