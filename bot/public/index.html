@@ -156,6 +156,20 @@ tr.sweep-row td{border-bottom-color:rgba(255,79,216,.25)}
   font:600 11px/1.2 ui-monospace,SFMono-Regular,monospace;padding:4px 11px;letter-spacing:.05em}
 .siren-btn.on{color:#8ab4ff;border-color:rgba(90,140,255,.7);animation:siren-pulse .4s steps(1) infinite}
 @keyframes siren-pulse{0%,49%{box-shadow:0 0 12px rgba(255,40,40,.85)}50%,100%{box-shadow:0 0 12px rgba(40,90,255,.85)}}
+/* police chopper (12/30, Jason-directed): periodically flies across the sky of
+   the scene pursuing the wizard, searchlight sweeping. Rotor thump plays on
+   each flyover IF chase audio is armed (the 🚨 button unlocked an AudioContext;
+   browsers forbid autoplay otherwise). window.__chopperFly forces one. */
+.chopper{position:absolute;left:-130px;top:10%;width:112px;z-index:6;opacity:0;pointer-events:none}
+.chopper img{width:100%;display:block;animation:chop-bob 1.1s ease-in-out infinite alternate;
+  filter:drop-shadow(0 0 6px rgba(90,140,255,.5))}
+.chopper .chop-light{position:absolute;left:37%;top:80%;width:30%;height:200%;transform-origin:top center;
+  background:linear-gradient(to bottom, rgba(255,225,130,.30), rgba(255,225,130,0) 80%);
+  clip-path:polygon(14% 0,86% 0,100% 100%,0 100%);animation:chop-light 2.6s ease-in-out infinite alternate}
+.chopper.flying{animation:chop-fly 13s linear forwards}
+@keyframes chop-fly{0%{left:-130px;opacity:0}4%{opacity:1}92%{opacity:1}100%{left:100%;opacity:0}}
+@keyframes chop-bob{from{transform:translateY(-3px) rotate(-2deg)}to{transform:translateY(3px) rotate(2deg)}}
+@keyframes chop-light{from{transform:rotate(-16deg)}to{transform:rotate(16deg)}}
 /* full-window mode (12/29): click the widget → expands to the whole viewport;
    click again or Esc to restore. Backdrop dims the rest of the page. */
 .swept-card{cursor:zoom-in}
@@ -171,6 +185,27 @@ body.widget-maxi::before{content:'';position:fixed;inset:0;background:rgba(5,3,2
 .swept-card.maxi .col .amt{font-size:1.05rem}
 .swept-card.maxi .col .usd{font-size:.85rem}
 .swept-card.maxi .col .day,.swept-card.maxi .col .date{font-size:.8rem}
+/* ===== police pursuit: wizard vs cops (12/30, Jason-directed comedy layer)
+   All decorative z2-z4 — data (.chart) stays z5 above everything. ===== */
+.wiz{position:absolute;bottom:40.5%;z-index:3;pointer-events:none} /* z3: staged in FRONT of the skyline so the "hiding" is visible comedy */
+.wiz img{display:block;width:23px;height:36.8px; /* 75:120 aspect, plush sprite */
+  filter:drop-shadow(0 0 4px rgba(157,77,255,.55));image-rendering:auto}
+.copcar{position:absolute;bottom:27%;z-index:3;pointer-events:none}
+.copcar img{display:block;width:36px;height:16.56px; /* 150:69 aspect, same cruiser sprite as the curve chaser */
+  animation:copglow .4s steps(1) infinite;image-rendering:auto}
+@keyframes copglow{
+  0%,49%{filter:drop-shadow(0 1px 2px rgba(0,0,0,.5)) drop-shadow(0 0 7px rgba(255,43,43,.75))}
+  50%,100%{filter:drop-shadow(0 1px 2px rgba(0,0,0,.5)) drop-shadow(0 0 7px rgba(42,108,255,.75))}
+}
+.chopper{position:absolute;top:7%;z-index:3;pointer-events:none;animation:chobob 2.8s ease-in-out infinite}
+@keyframes chobob{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,-4px)}}
+.chopper .rotor{position:absolute;top:-3px;left:50%;width:32px;height:2px;margin-left:-16px;background:#cfd8ff;border-radius:2px;
+  animation:chopspin .16s linear infinite}
+@keyframes chopspin{0%{transform:scaleX(1)}50%{transform:scaleX(.12)}100%{transform:scaleX(1)}}
+.chopper .tlamp{fill:#ff3355;animation:lampA .8s steps(2,jump-none) infinite}
+.cop-beam{position:absolute;width:34px;z-index:4;pointer-events:none;transform-origin:50% 0;
+  clip-path:polygon(38% 0,62% 0,100% 100%,0 100%);
+  background:linear-gradient(180deg,rgba(255,255,210,.30),rgba(255,255,210,.02))}
 .chart{display:flex;align-items:stretch;gap:.55rem;padding:1rem .6rem .55rem;position:relative;z-index:5}
 .col{flex:1;display:flex;flex-direction:column;align-items:center;min-width:0;position:relative}
 .col .peak-badge{font-size:.56rem;font-weight:800;letter-spacing:.08em;color:#0b0907;background:linear-gradient(90deg,var(--bull-hi),var(--bull));border-radius:999px;padding:.08rem .42rem;margin-bottom:.18rem;box-shadow:0 0 12px rgba(255,140,0,.55)}
@@ -330,7 +365,32 @@ footer{border-top:1px solid var(--line);margin-top:2rem;padding-top:1rem;font-si
       <div class="stars" id="stars"></div>
       <div class="ocean"></div>
       <div class="skyline" id="skyline"></div>
+      <!-- pixel wizard (Ezz): SAME sprite as the curve rider — tbb-wizard.png
+           plush, hides behind the skyline, sprints between buildings, chased
+           by cops below and the chopper's searchlight above -->
+      <div class="wiz" id="wiz">
+        <img src="/tbb-wizard.png?v=1" alt="" draggable="false">
+      </div>
       <div class="palms" id="palms"></div>
+      <!-- police pursuit: cruisers use the SAME sprite as the curve chaser
+           (tbb-police.png); red/blue siren glow pulses on top -->
+      <div class="copcar" id="cop1"><img src="/tbb-police.png?v=1" alt="" draggable="false"></div>
+      <div class="copcar" id="cop2"><img src="/tbb-police.png?v=1" alt="" draggable="false"></div>
+      <div class="copcar" id="cop3"><img src="/tbb-police.png?v=1" alt="" draggable="false"></div>
+      <div class="cop-beam" id="cop-beam"></div>
+      <div class="chopper" id="chopper">
+        <div class="rotor"></div>
+        <svg viewBox="0 0 32 15" width="36" height="17">
+          <rect x="1" y="5" width="20" height="2.4" fill="#12233f" transform="rotate(-2 1 5)"/>
+          <rect x="1" y="4" width="4" height="4" fill="#0c1a30"/>
+          <rect x="16" y="2.6" width="12" height="8" rx="3.6" fill="#12233f"/>
+          <rect x="20" y="4.4" width="5" height="4" rx="1.6" fill="#9fe8ff"/>
+          <rect x="19" y="11" width="10" height="1" fill="#0c0413"/>
+          <rect x="21" y="12" width="1" height="2.6" fill="#0c0413"/>
+          <rect x="26" y="12" width="1" height="2.6" fill="#0c0413"/>
+          <circle class="tlamp" cx="2" cy="4" r="1.1"/>
+        </svg>
+      </div>
       <div class="floor"><div class="lines"></div><div class="sun"></div></div>
       <!-- beach model retired 12/27: superseded by the animated pole dancer
            (.pole-stage). Kept the tbb-beach.png asset + route for easy revert. -->
@@ -360,6 +420,7 @@ footer{border-top:1px solid var(--line);margin-top:2rem;padding-top:1rem;font-si
       <canvas class="fw-canvas" id="fw-canvas"></canvas>
       <div class="chart" id="swept-chart"></div>
       <button class="siren-btn" id="siren-btn" type="button">🚨 SIREN OFF</button>
+      <div class="chopper" id="chopper"><img src="/tbb-chopper.png?v=1" alt="police chopper"><div class="chop-light"></div></div>
     </div>
     <div class="flash-banner" id="flash-banner">💰 NEW SWEEP BANKED</div>
     <div class="mission rearm" id="rearm-banner"><div class="band">
@@ -600,12 +661,14 @@ function drawRideCurve(days, max){
       setTimeout(() => { try { dOsc.stop(); dLfo.stop(); } catch{} }, 500);
       dying.onstatechange = null;
       ac = null; osc = lfo = lfoGain = gain = null;
+      window.__chaseAudio = null; // chopper rotor mutes with it
       btn.classList.remove('on');
       btn.textContent = '🚨 SIREN OFF';
     } else { // OFF → ON
       build();
       if (ac.state === 'suspended') ac.resume();
       gain.gain.setTargetAtTime(0.045, ac.currentTime, 0.25);
+      window.__chaseAudio = ac; // arm the chopper rotor too
       btn.classList.add('on');
       btn.textContent = '🚨 SIREN ON';
     }
@@ -614,6 +677,63 @@ function drawRideCurve(days, max){
     if (!ac) return;
     if (document.hidden) ac.suspend(); else ac.resume();
   });
+})();
+
+// ---- police chopper flyovers (12/30, Jason-directed) ----
+// Every ~70-140s (plus one 5s after load) a pixel chopper crosses the sky with
+// a sweeping searchlight. Rotor thump synth (noise bandpass amplitude-chopped
+// at 13Hz + 24Hz rumble) plays during each flyover, but only if chase audio is
+// armed via the 🚨 button — browsers forbid starting audio without a click.
+(() => {
+  const chop = document.getElementById('chopper');
+  if (!chop) return;
+  let ac = null, nodes = null;
+  function rotorStart(){
+    const ctx = window.__chaseAudio;
+    if (!ctx) return;
+    ac = ctx;
+    const len = 2 * ac.sampleRate;
+    const buf = ac.createBuffer(1, len, ac.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
+    const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 320; bp.Q.value = 0.9;
+    const am = ac.createGain(); am.gain.value = 0.5;
+    const lfo = ac.createOscillator(); lfo.type = 'square'; lfo.frequency.value = 13; // blade slap
+    const lfoG = ac.createGain(); lfoG.gain.value = 0.5;
+    lfo.connect(lfoG).connect(am.gain);
+    const rum = ac.createOscillator(); rum.type = 'sine'; rum.frequency.value = 24;   // engine rumble
+    const rumG = ac.createGain(); rumG.gain.value = 0.4;
+    const out = ac.createGain(); out.gain.value = 0;
+    src.connect(bp).connect(am).connect(out);
+    rum.connect(rumG).connect(out);
+    out.connect(ac.destination);
+    src.start(); lfo.start(); rum.start();
+    out.gain.setTargetAtTime(0.05, ac.currentTime, 0.8);
+    nodes = { src, lfo, rum, out };
+  }
+  function rotorStop(){
+    if (!nodes) return;
+    const n = nodes;
+    n.out.gain.setTargetAtTime(0, ac.currentTime, 0.4);
+    setTimeout(() => { try { n.src.stop(); n.lfo.stop(); n.rum.stop(); } catch{} }, 1200);
+    nodes = null;
+  }
+  let flying = false;
+  function flyover(){
+    if (flying) return;
+    flying = true;
+    chop.classList.remove('flying');
+    void chop.offsetWidth;            // restart the CSS animation
+    chop.classList.add('flying');
+    rotorStart();
+    setTimeout(() => { chop.classList.remove('flying'); rotorStop(); flying = false; }, 13000);
+  }
+  window.__chopperFly = flyover;      // demo/test hook
+  setTimeout(() => { flyover(); schedule(); }, 5000);
+  function schedule(){
+    setTimeout(() => { flyover(); schedule(); }, 70000 + Math.random() * 70000);
+  }
 })();
 
 // ---- gold spark particles off the bars (canvas) ----
@@ -896,6 +1016,92 @@ function checkNewReanchor(s){
     }
   }, 2500);
 })();
+
+// ---- police pursuit sequencer: pixel wizard vs the cops (12/30) ----
+// Choreography: the wizard peeks out from behind a skyline building, then
+// bolts to another one with a hopping run. The nearest cruiser gets a speed
+// boost toward where he's headed, always a beat too late (he tucks behind the
+// building, the car overshoots). The helicopter lags behind his position with
+// its searchlight beam glued to him. Pure comedy layer — all z2-z4, data z5.
+const Cops = (() => {
+  const wizEl = document.getElementById('wiz');
+  const chopEl = document.getElementById('chopper');
+  const beamEl = document.getElementById('cop-beam');
+  const carEls = ['cop1', 'cop2', 'cop3'].map(id => document.getElementById(id));
+  if (!wizEl || !chopEl || !beamEl || carEls.some(c => !c)) return { run(){} };
+  const spots = [.09, .15, .25, .33, .42, .49, .61, .69, .77, .84, .94]; // building corner-edges: half-visible, peeking around corners
+  const st = {
+    wizX: .16, wizFrom: .16, wizTo: .16, wizStart: 0, wizDur: 0,
+    mode: 'hide', next: performance.now() + 2000, face: 1,
+    chX: .5,
+    cars: carEls.map((el, i) => ({ el, x: .15 + .3 * i, v: (i % 2 ? -.085 : .085), boost: 0 })),
+  };
+  let raf = null, last = 0;
+  function frame(now){
+    raf = requestAnimationFrame(frame);
+    if (document.hidden) return;
+    const dt = Math.min(.06, (now - last) / 1000 || 0.016);
+    last = now;
+    const grid = document.getElementById('chart-grid');
+    if (!grid) return;
+    const W = grid.clientWidth, H = grid.clientHeight;
+    // --- wizard: hide → pick new spot → sprint → hide ---
+    if (st.mode === 'hide' && now >= st.next){
+      const opts = spots.filter(x => Math.abs(x - st.wizX) > .13);
+      st.wizFrom = st.wizX;
+      st.wizTo = opts[Math.random() * opts.length | 0];
+      st.face = st.wizTo > st.wizFrom ? 1 : -1;
+      st.wizStart = now;
+      st.wizDur = 800 + Math.abs(st.wizTo - st.wizFrom) * 1600;
+      st.mode = 'run';
+      // nearest cruiser gives chase
+      let best = st.cars[0], bd = 2;
+      for (const c of st.cars){ const d = Math.abs(c.x - st.wizTo); if (d < bd){ bd = d; best = c; } }
+      best.v = (st.wizTo > best.x ? 1 : -1) * Math.abs(best.v);
+      best.boost = 4; // seconds of turbo
+    } else if (st.mode === 'run'){
+      const p = Math.min(1, (now - st.wizStart) / st.wizDur);
+      const e = p * p * (3 - 2 * p);
+      st.wizX = st.wizFrom + (st.wizTo - st.wizFrom) * e;
+      const hop = Math.abs(Math.sin(p * Math.PI * 7)) * 4;
+      wizEl.style.transform = `translate(-50%, ${-hop}px) scaleX(${st.face})`;
+      if (p >= 1){ st.mode = 'hide'; st.next = now + 1600 + Math.random() * 3800; }
+    } else {
+      // hiding: nervous sideways peeks around the corner he's hugging
+      const peek = Math.sin(now / 650) > .82 ? 5 : 0;
+      wizEl.style.transform = `translate(calc(-50% + ${peek * st.face}px), 0) scaleX(${st.face})`;
+    }
+    wizEl.style.left = (st.wizX * 100) + '%';
+    // --- cruisers: patrol, wrap, turbo-chase the wizard's destination ---
+    for (const c of st.cars){
+      const turbo = c.boost > 0;
+      c.x += c.v * dt * (turbo ? 3 : 1);
+      if (turbo){
+        c.boost -= dt;
+        // close enough → he's already tucked away; kill the turbo, overshot
+        if (Math.abs(c.x - st.wizX) < .035) c.boost = 0;
+      }
+      if (c.x < -.07) c.x = 1.07;
+      if (c.x > 1.07) c.x = -.07;
+      c.el.style.left = (c.x * 100) + '%';
+      c.el.style.transform = `scaleX(${c.v < 0 ? -1 : 1})`;
+    }
+    // --- chopper: laggy pursuit + searchlight on the wizard ---
+    st.chX += (st.wizX - st.chX) * dt * .9;
+    chopEl.style.left = (st.chX * 100) + '%';
+    const svg = chopEl.querySelector('svg');
+    if (svg) svg.style.transform = st.wizX < st.chX ? 'scaleX(-1)' : '';
+    const cx = st.chX * W + 18, cy = .07 * H + 14;
+    const wx = st.wizX * W, wy = H * (1 - .405) - 6;
+    const dx = wx - cx, dy = wy - cy;
+    beamEl.style.left = cx + 'px';
+    beamEl.style.top = cy + 'px';
+    beamEl.style.height = Math.hypot(dx, dy) + 'px';
+    beamEl.style.transform = `rotate(${Math.atan2(dx, dy)}rad)`;
+  }
+  return { run(){ if (!raf){ last = 0; raf = requestAnimationFrame(frame); } } };
+})();
+Cops.run();
 
 // ---- Vice City scene: stars, skyline, palms (built once) ----
 (() => {

@@ -160,13 +160,14 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     // static assets from public/ (dashboard mascot etc.) — read-only, no traversal
-    if (url.pathname.startsWith("/tbb-bull.png") || url.pathname.startsWith("/tbb-beach.png") || url.pathname.startsWith("/tbb-pole.png") || url.pathname.startsWith("/tbb-btc.png") || url.pathname.startsWith("/tbb-vi.png") || url.pathname.startsWith("/tbb-wizard.png") || url.pathname.startsWith("/tbb-police.png")) {
+    if (url.pathname.startsWith("/tbb-bull.png") || url.pathname.startsWith("/tbb-beach.png") || url.pathname.startsWith("/tbb-pole.png") || url.pathname.startsWith("/tbb-btc.png") || url.pathname.startsWith("/tbb-vi.png") || url.pathname.startsWith("/tbb-wizard.png") || url.pathname.startsWith("/tbb-police.png") || url.pathname.startsWith("/tbb-chopper.png")) {
       const file = url.pathname.startsWith("/tbb-beach") ? "tbb-beach.png"
         : url.pathname.startsWith("/tbb-pole") ? "tbb-pole.png"
         : url.pathname.startsWith("/tbb-btc") ? "tbb-btc.png"
         : url.pathname.startsWith("/tbb-vi") ? "tbb-vi.png"
         : url.pathname.startsWith("/tbb-wizard") ? "tbb-wizard.png"
-        : url.pathname.startsWith("/tbb-police") ? "tbb-police.png" : "tbb-bull.png";
+        : url.pathname.startsWith("/tbb-police") ? "tbb-police.png"
+        : url.pathname.startsWith("/tbb-chopper") ? "tbb-chopper.png" : "tbb-bull.png";
       const png = fs.readFileSync(path.resolve(__dirname, "../public", file));
       res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "no-cache" });
       res.end(png);
