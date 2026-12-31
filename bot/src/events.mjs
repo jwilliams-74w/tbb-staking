@@ -95,6 +95,28 @@ export function sumEarnings() {
   return out;
 }
 
+// Day-by-day SWEEP totals (LOCAL-timezone days), full-log scan:
+//   { "2026-12-24": sweptLamports, ... }
+// This is what actually LANDED in the treasury wallet per day — the sum of
+// sweep events (fees + TBB-sale proceeds mixed, as swept). Uses the machine's
+// local timezone (the dashboard user's) so "today" matches what they see.
+export function dailySweptLamports() {
+  const days = new Map();
+  try {
+    const text = fs.readFileSync(EVENTS_PATH, "utf8");
+    for (const line of text.split("\n")) {
+      if (!line.includes('"type":"sweep"')) continue;
+      try {
+        const e = JSON.parse(line);
+        if (e?.type !== "sweep") continue;
+        const day = new Date(e.ts).toLocaleDateString("en-CA"); // YYYY-MM-DD, local tz
+        days.set(day, (days.get(day) ?? 0n) + BigInt(e.lamports || "0"));
+      } catch { /* skip malformed line */ }
+    }
+  } catch { /* no events file */ }
+  return days;
+}
+
 // Day-by-day earned-fee history for the whole log (UTC days):
 //   { "2026-12-02": { feeSOL, feeTBB, solSide }, ... }
 // Fees earned per day = feeSOL claimed by harvests that day (+feeTBB).

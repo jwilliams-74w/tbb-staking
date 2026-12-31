@@ -1,13 +1,14 @@
 // TBB DLMM Bot — decision loop (one cycle = poll → decide → act)
 import { config } from "./config.mjs";
-import { fmtTBB, fmtSOL } from "./lib.mjs";
+import { fmtTBB, fmtSOL, sendTx } from "./lib.mjs";
 import { readState, writeState } from "./state.mjs";
 import {
-  claimableFeeSOL, claimableFeeTBB, positionTBB,
+  claimableFeeSOL, claimableFeeTBB, positionTBB, positionSOL,
   depositOneSided, harvestAndReanchor, claimFeesOnly, sweepSOL,
   fetchJupiterTBBPrice, syncPoolToJupiter, getWalletTBBAvailable,
-  removeAllPositions,
+  getWalletTBBStable, removeAllPositions,
 } from "./strategy.mjs";
+import { appendEvent } from "./events.mjs";
 
 /**
  * Run one decision cycle. Returns { action, detail } for logging.
@@ -17,6 +18,12 @@ import {
  *   2. Price DROPPED since last poll → close & re-open at current price
  *      (new position: 0% below, 100 bins above — sell-side ladder)
  *   3. Wallet+fees >= harvest threshold (1 SOL) → harvest & re-anchor
+ *   3b. ≥1 idle TBB in wallet → fold-in (harvest + redeposit full balance)
+ *   3c. SOL inside the position (sales) >= BANK_SALES threshold → harvest &
+ *       re-anchor (bank the sales to wallet, sweep to treasury)
+ *   3c-2. Pool active bin >= ladder floor + TRAIL_REANCHOR_BINS →
+ *       re-anchor floor up to the current price (sell from current price,
+ *       not a stale lower anchor; banks in-position SOL on the remove)
  *   4. Active bin left the position's range → re-anchor
  *   5. Wallet+fees >= sweep threshold (1 SOL) → sweep to fee destination
  *   6. Otherwise → hold
@@ -96,7 +103,39 @@ export async function runCycle(conn, dlmm, wallet, snap) {
     return { action: "foldin", detail: `${fmtTBB(snap.tbbRaw)} idle TBB folded in` };
   }
 
-  // Case 3c: Jupiter market-price sync — pool stale vs market?
+  // Case 3c: bank the sales — SOL sitting INSIDE the ladder (TBB sold to
+  // traders as price climbed) crossed the threshold. harvestAndReanchor
+  // removes → banks the SOL to the wallet → redeposits the remaining TBB as
+  // a fresh ladder at the current price → sweeps everything above the reserve
+  // to the treasury. Without this, sale proceeds sit in the bins invisible to
+  // the wallet+fees harvest trigger, and a price retrace would convert them
+  // right back into TBB.
+  const posSOL = snap.allPositions.reduce((a, p) => a + positionSOL(p), 0n);
+  if (posSOL >= config.bankSalesThresholdLamports) {
+    console.log(`ACTION: harvest & re-anchor (bank the sales — ${fmtSOL(posSOL)} SOL sitting in the ladder ≥ ${fmtSOL(config.bankSalesThresholdLamports)} threshold)`);
+    await harvestAndReanchor(conn, dlmm, wallet, snap);
+    return { action: "reanchor", detail: `bank-the-sales: ${fmtSOL(posSOL)} SOL in position` };
+  }
+
+  // Case 3c-2: trail the price UP — the ladder floor has fallen TRAIL_
+  // REANCHOR_BINS below the pool's active bin (price rose through the low
+  // bins; they now hold SOL, and the floor is stale). The floor must sit at
+  // the real price so we sell into strength from the current price. We trail
+  // the POOL's active bin — not the raw Jupiter bin — because deposits anchor
+  // at the pool bin and the pool is already kept within SYNC_TOLERANCE_BINS
+  // of Jupiter by the sync rule; trailing the raw market bin instead churns
+  // remove+redeposit every poll when the pool can't sync (blocked path),
+  // which happened 2026-12-22. harvestAndReanchor banks ALL in-position SOL to
+  // the wallet on the remove (no retrace risk) and re-floors at the pool bin.
+  const riseBins = snap.activeBinId - lowerBin;
+  if (riseBins >= config.trailReanchorBins) {
+    console.log(`ACTION: harvest & re-anchor (trail the price up — pool bin ${snap.activeBinId} is ${riseBins} bins above ladder floor ${lowerBin} ≥ tolerance ${config.trailReanchorBins})`);
+    await harvestAndReanchor(conn, dlmm, wallet, snap);
+    return { action: "reanchor", detail: `trail-up: pool bin ${snap.activeBinId} vs floor ${lowerBin} (+${riseBins})` };
+  }
+  console.log(`  trail: pool bin ${snap.activeBinId} vs ladder floor ${lowerBin} — floor current (tolerance ${config.trailReanchorBins})`);
+
+  // Case 3d: Jupiter market-price sync — pool stale vs market?
   if (config.jupiterSyncEnabled) {
     const marketPrice = await fetchJupiterTBBPrice();
     if (marketPrice !== null) {
@@ -110,8 +149,11 @@ export async function runCycle(conn, dlmm, wallet, snap) {
         // after removal the path is clear — sync the pool to market
         await dlmm.refetchStates();
         const sync2 = await syncPoolToJupiter(conn, dlmm, wallet, marketPrice);
-        // redeposit at the (now-synced) active bin
-        const fresh = await getWalletTBBAvailable(conn, wallet.publicKey);
+        // redeposit at the (now-synced) active bin — via the STABLE read
+        // loop: a single getWalletTBBAvailable here read a stale pre-remove
+        // balance (0) and deposited nothing, stranding the ladder until a
+        // later fold-in (seen live 2026-12-22 and again 2026-12-25).
+        const fresh = await getWalletTBBStable(conn, wallet.publicKey);
         if (fresh > 0n) {
           await depositOneSided(conn, dlmm, wallet, fresh);
         } else if (config.dryRun) {

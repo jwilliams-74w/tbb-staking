@@ -44,6 +44,19 @@ export const config = {
   // sweep trigger: wallet SOL balance + claimable fees must reach this before
   // anything is transferred to FEE_DESTINATION_WALLET
   sweepThresholdLamports: BigInt(num("SWEEP_THRESHOLD_LAMPORTS", 1_000_000_000)),
+  // bank-the-sales trigger: SOL sitting INSIDE the position (TBB sold to
+  // traders) must reach this before we harvest & re-anchor to move it out.
+  // The wallet+fees harvest trigger above never sees in-position SOL, so on a
+  // quiet single-sided ladder the sale proceeds would sit in the bins until
+  // price drift forced a re-anchor — and a retrace would convert them back to
+  // TBB. This trigger banks them to the wallet (then sweeps to treasury).
+  bankSalesThresholdLamports: BigInt(num("BANK_SALES_THRESHOLD_LAMPORTS", 1_000_000_000)),
+  // trail-the-price rule: re-anchor the ladder floor UP to the REAL (Jupiter)
+  // market price whenever the market has risen this many bins above the
+  // floor. 1 = re-anchor on every ≥1-bin rise (checked each poll) so the
+  // sell ladder always starts at the real price; raise to 2-3 to cut churn
+  // from 1-bin noise wobbles.
+  trailReanchorBins: num("TRAIL_REANCHOR_BINS", 1),
   // Jupiter market-price sync: when the pool's active bin differs from the
   // Jupiter market price bin by more than SYNC_TOLERANCE_BINS, call the
   // pool's goToABin (permissionless sync-with-market) to snap it back.

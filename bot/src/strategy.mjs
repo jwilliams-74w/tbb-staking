@@ -260,19 +260,9 @@ export async function harvestAndReanchor(conn, dlmm, wallet, snap) {
 
   // re-deposit whatever TBB the wallet now holds (returned from the position;
   // if traders consumed part of the bin, the returned amount reflects that).
-  // The RPC can serve a STALE token balance right after the remove confirms
-  // (the remove lands asynchronously in the ATA) — previously this read the
-  // pre-remove balance and redeposited only the IDLE TBB, leaving the just-
-  // returned TBB stranded for the next poll's fold-in. Read until two
-  // consecutive reads agree (max ~20s) so we always redeposit the FULL sum.
-  let freshWalletTBB = 0n;
-  let prev = -1n;
-  for (let i = 0; i < 8; i++) {
-    freshWalletTBB = await getWalletTBBAvailable(conn, wallet.publicKey);
-    if (freshWalletTBB === prev && freshWalletTBB > 0n) break; // stable
-    prev = freshWalletTBB;
-    await new Promise(r => setTimeout(r, 2500));
-  }
+  // Uses the STABLE two-consecutive-reads loop (getWalletTBBStable) so a
+  // stale RPC balance right after the remove can never make us redeposit 0.
+  const freshWalletTBB = await getWalletTBBStable(conn, wallet.publicKey);
   if (freshWalletTBB > 0n) {
     console.log(`  re-anchoring at active bin ${fresh.activeBinId} (was ${snap.activeBinId}) — redepositing ${fmtTBB(freshWalletTBB)} TBB`);
     await depositOneSided(conn, dlmm, wallet, freshWalletTBB);
@@ -284,6 +274,28 @@ export async function harvestAndReanchor(conn, dlmm, wallet, snap) {
   await sweepSOL(conn, wallet);
 
   return { done: true };
+}
+
+/**
+ * STABLE wallet-TBB read after a remove/claim. The RPC can serve a STALE
+ * token balance right after the remove confirms (the remove lands
+ * asynchronously in the ATA) — a single read may return the pre-remove
+ * balance (often 0) and the caller then deposits nothing, stranding the
+ * whole ladder until fold-in self-heals. RULE (bit twice, 2026-12-13 and
+ * 2026-12-22): ANY code path that re-reads the wallet balance right after
+ * a remove MUST go through this loop — never a single
+ * getWalletTBBAvailable call.
+ */
+export async function getWalletTBBStable(conn, walletPubkey, { reads = 8, gapMs = 2500 } = {}) {
+  let val = 0n;
+  let prev = -1n;
+  for (let i = 0; i < reads; i++) {
+    val = await getWalletTBBAvailable(conn, walletPubkey);
+    if (val === prev && val > 0n) break; // two consecutive reads agree
+    prev = val;
+    await new Promise(r => setTimeout(r, gapMs));
+  }
+  return val;
 }
 
 /**
