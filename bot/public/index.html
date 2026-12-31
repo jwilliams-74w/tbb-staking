@@ -156,20 +156,10 @@ tr.sweep-row td{border-bottom-color:rgba(255,79,216,.25)}
   font:600 11px/1.2 ui-monospace,SFMono-Regular,monospace;padding:4px 11px;letter-spacing:.05em}
 .siren-btn.on{color:#8ab4ff;border-color:rgba(90,140,255,.7);animation:siren-pulse .4s steps(1) infinite}
 @keyframes siren-pulse{0%,49%{box-shadow:0 0 12px rgba(255,40,40,.85)}50%,100%{box-shadow:0 0 12px rgba(40,90,255,.85)}}
-/* police chopper (12/30, Jason-directed): periodically flies across the sky of
-   the scene pursuing the wizard, searchlight sweeping. Rotor thump plays on
-   each flyover IF chase audio is armed (the 🚨 button unlocked an AudioContext;
-   browsers forbid autoplay otherwise). window.__chopperFly forces one. */
-.chopper{position:absolute;left:-130px;top:10%;width:112px;z-index:6;opacity:0;pointer-events:none}
-.chopper img{width:100%;display:block;animation:chop-bob 1.1s ease-in-out infinite alternate;
-  filter:drop-shadow(0 0 6px rgba(90,140,255,.5))}
-.chopper .chop-light{position:absolute;left:37%;top:80%;width:30%;height:200%;transform-origin:top center;
-  background:linear-gradient(to bottom, rgba(255,225,130,.30), rgba(255,225,130,0) 80%);
-  clip-path:polygon(14% 0,86% 0,100% 100%,0 100%);animation:chop-light 2.6s ease-in-out infinite alternate}
-.chopper.flying{animation:chop-fly 13s linear forwards}
-@keyframes chop-fly{0%{left:-130px;opacity:0}4%{opacity:1}92%{opacity:1}100%{left:100%;opacity:0}}
-@keyframes chop-bob{from{transform:translateY(-3px) rotate(-2deg)}to{transform:translateY(3px) rotate(2deg)}}
-@keyframes chop-light{from{transform:rotate(-16deg)}to{transform:rotate(16deg)}}
+/* pursuit chopper body: tbb-chopper.png (pixel-art, spun rotor baked in) —
+   replaces the old 36px SVG body; sized to the skyline scene. The Cops module
+   positions it and glues the searchlight to the wizard. */
+.chopper img{width:84px;display:block;filter:drop-shadow(0 0 5px rgba(90,140,255,.45))}
 /* full-window mode (12/29): click the widget → expands to the whole viewport;
    click again or Esc to restore. Backdrop dims the rest of the page. */
 .swept-card{cursor:zoom-in}
@@ -379,17 +369,7 @@ footer{border-top:1px solid var(--line);margin-top:2rem;padding-top:1rem;font-si
       <div class="copcar" id="cop3"><img src="/tbb-police.png?v=1" alt="" draggable="false"></div>
       <div class="cop-beam" id="cop-beam"></div>
       <div class="chopper" id="chopper">
-        <div class="rotor"></div>
-        <svg viewBox="0 0 32 15" width="36" height="17">
-          <rect x="1" y="5" width="20" height="2.4" fill="#12233f" transform="rotate(-2 1 5)"/>
-          <rect x="1" y="4" width="4" height="4" fill="#0c1a30"/>
-          <rect x="16" y="2.6" width="12" height="8" rx="3.6" fill="#12233f"/>
-          <rect x="20" y="4.4" width="5" height="4" rx="1.6" fill="#9fe8ff"/>
-          <rect x="19" y="11" width="10" height="1" fill="#0c0413"/>
-          <rect x="21" y="12" width="1" height="2.6" fill="#0c0413"/>
-          <rect x="26" y="12" width="1" height="2.6" fill="#0c0413"/>
-          <circle class="tlamp" cx="2" cy="4" r="1.1"/>
-        </svg>
+        <img src="/tbb-chopper.png?v=1" alt="police chopper">
       </div>
       <div class="floor"><div class="lines"></div><div class="sun"></div></div>
       <!-- beach model retired 12/27: superseded by the animated pole dancer
@@ -420,7 +400,6 @@ footer{border-top:1px solid var(--line);margin-top:2rem;padding-top:1rem;font-si
       <canvas class="fw-canvas" id="fw-canvas"></canvas>
       <div class="chart" id="swept-chart"></div>
       <button class="siren-btn" id="siren-btn" type="button">🚨 SIREN OFF</button>
-      <div class="chopper" id="chopper"><img src="/tbb-chopper.png?v=1" alt="police chopper"><div class="chop-light"></div></div>
     </div>
     <div class="flash-banner" id="flash-banner">💰 NEW SWEEP BANKED</div>
     <div class="mission rearm" id="rearm-banner"><div class="band">
@@ -662,6 +641,7 @@ function drawRideCurve(days, max){
       dying.onstatechange = null;
       ac = null; osc = lfo = lfoGain = gain = null;
       window.__chaseAudio = null; // chopper rotor mutes with it
+      window.__chaseRotor?.stop();
       btn.classList.remove('on');
       btn.textContent = '🚨 SIREN OFF';
     } else { // OFF → ON
@@ -669,6 +649,7 @@ function drawRideCurve(days, max){
       if (ac.state === 'suspended') ac.resume();
       gain.gain.setTargetAtTime(0.045, ac.currentTime, 0.25);
       window.__chaseAudio = ac; // arm the chopper rotor too
+      window.__chaseRotor?.start();
       btn.classList.add('on');
       btn.textContent = '🚨 SIREN ON';
     }
@@ -679,61 +660,46 @@ function drawRideCurve(days, max){
   });
 })();
 
-// ---- police chopper flyovers (12/30, Jason-directed) ----
-// Every ~70-140s (plus one 5s after load) a pixel chopper crosses the sky with
-// a sweeping searchlight. Rotor thump synth (noise bandpass amplitude-chopped
-// at 13Hz + 24Hz rumble) plays during each flyover, but only if chase audio is
-// armed via the 🚨 button — browsers forbid starting audio without a click.
-(() => {
-  const chop = document.getElementById('chopper');
-  if (!chop) return;
-  let ac = null, nodes = null;
-  function rotorStart(){
-    const ctx = window.__chaseAudio;
-    if (!ctx) return;
-    ac = ctx;
-    const len = 2 * ac.sampleRate;
-    const buf = ac.createBuffer(1, len, ac.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
-    const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 320; bp.Q.value = 0.9;
-    const am = ac.createGain(); am.gain.value = 0.5;
-    const lfo = ac.createOscillator(); lfo.type = 'square'; lfo.frequency.value = 13; // blade slap
-    const lfoG = ac.createGain(); lfoG.gain.value = 0.5;
-    lfo.connect(lfoG).connect(am.gain);
-    const rum = ac.createOscillator(); rum.type = 'sine'; rum.frequency.value = 24;   // engine rumble
-    const rumG = ac.createGain(); rumG.gain.value = 0.4;
-    const out = ac.createGain(); out.gain.value = 0;
-    src.connect(bp).connect(am).connect(out);
-    rum.connect(rumG).connect(out);
-    out.connect(ac.destination);
-    src.start(); lfo.start(); rum.start();
-    out.gain.setTargetAtTime(0.05, ac.currentTime, 0.8);
-    nodes = { src, lfo, rum, out };
-  }
-  function rotorStop(){
-    if (!nodes) return;
-    const n = nodes;
-    n.out.gain.setTargetAtTime(0, ac.currentTime, 0.4);
-    setTimeout(() => { try { n.src.stop(); n.lfo.stop(); n.rum.stop(); } catch{} }, 1200);
-    nodes = null;
-  }
-  let flying = false;
-  function flyover(){
-    if (flying) return;
-    flying = true;
-    chop.classList.remove('flying');
-    void chop.offsetWidth;            // restart the CSS animation
-    chop.classList.add('flying');
-    rotorStart();
-    setTimeout(() => { chop.classList.remove('flying'); rotorStop(); flying = false; }, 13000);
-  }
-  window.__chopperFly = flyover;      // demo/test hook
-  setTimeout(() => { flyover(); schedule(); }, 5000);
-  function schedule(){
-    setTimeout(() => { flyover(); schedule(); }, 70000 + Math.random() * 70000);
-  }
+// ---- police pursuit rotor sound (12/30, Jason-directed) ----
+// The scene chopper hovers through the whole pursuit, so the rotor thump runs
+// CONTINUOUSLY while chase audio is armed (noise bandpass amplitude-chopped at
+// 13Hz blade slap + 24Hz rumble) and stops when disarmed. Started/stopped by
+// the 🚨 siren button, which owns the AudioContext (browsers block autoplay).
+window.__chaseRotor = (() => {
+  let nodes = null;
+  return {
+    start(){
+      const ac = window.__chaseAudio;
+      if (!ac || nodes) return;
+      const len = 2 * ac.sampleRate;
+      const buf = ac.createBuffer(1, len, ac.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
+      const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 320; bp.Q.value = 0.9;
+      const am = ac.createGain(); am.gain.value = 0.5;
+      const lfo = ac.createOscillator(); lfo.type = 'square'; lfo.frequency.value = 13; // blade slap
+      const lfoG = ac.createGain(); lfoG.gain.value = 0.5;
+      lfo.connect(lfoG).connect(am.gain);
+      const rum = ac.createOscillator(); rum.type = 'sine'; rum.frequency.value = 24;   // engine rumble
+      const rumG = ac.createGain(); rumG.gain.value = 0.4;
+      const out = ac.createGain(); out.gain.value = 0;
+      src.connect(bp).connect(am).connect(out);
+      rum.connect(rumG).connect(out);
+      out.connect(ac.destination);
+      src.start(); lfo.start(); rum.start();
+      out.gain.setTargetAtTime(0.05, ac.currentTime, 0.8);
+      nodes = { src, lfo, rum, out };
+    },
+    stop(){
+      if (!nodes) return;
+      const n = nodes, ac = window.__chaseAudio;
+      nodes = null;
+      if (!ac) return;
+      n.out.gain.setTargetAtTime(0, ac.currentTime, 0.4);
+      setTimeout(() => { try { n.src.stop(); n.lfo.stop(); n.rum.stop(); } catch{} }, 1200);
+    }
+  };
 })();
 
 // ---- gold spark particles off the bars (canvas) ----
@@ -1089,9 +1055,9 @@ const Cops = (() => {
     // --- chopper: laggy pursuit + searchlight on the wizard ---
     st.chX += (st.wizX - st.chX) * dt * .9;
     chopEl.style.left = (st.chX * 100) + '%';
-    const svg = chopEl.querySelector('svg');
-    if (svg) svg.style.transform = st.wizX < st.chX ? 'scaleX(-1)' : '';
-    const cx = st.chX * W + 18, cy = .07 * H + 14;
+    const body = chopEl.querySelector('img');
+    if (body) body.style.transform = st.wizX < st.chX ? 'scaleX(-1)' : '';
+    const cx = st.chX * W + 42, cy = .07 * H + 20;
     const wx = st.wizX * W, wy = H * (1 - .405) - 6;
     const dx = wx - cx, dy = wy - cy;
     beamEl.style.left = cx + 'px';
