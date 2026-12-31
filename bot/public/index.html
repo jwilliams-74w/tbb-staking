@@ -163,6 +163,10 @@ tr.sweep-row td{border-bottom-color:rgba(255,79,216,.25)}
    replaces the old 36px SVG body; sized to the skyline scene. The Cops module
    positions it and glues the searchlight to the wizard. */
 .chopper img{width:84px;display:block;filter:drop-shadow(0 0 5px rgba(90,140,255,.45))}
+/* click-to-bomb (12/31, Jason-directed): the scene is a shooting range —
+   crosshair cursor, every click detonates, a hit on the wizard gibs him. */
+.chart-grid{cursor:crosshair}
+.wiz.dead{display:none}
 /* full-window mode (12/29): click the widget → expands to the whole viewport;
    click again or Esc to restore. Backdrop dims the rest of the page. */
 .swept-card{cursor:zoom-in}
@@ -708,6 +712,140 @@ function drawRideCurve(days, max){
   });
 })();
 
+// ---- click-to-bomb (12/31, Jason-directed): the scene is a shooting range ----
+// Every click inside the chart-grid detonates at the cursor: flash + shockwave
+// ring + pixel debris + smoke + a boom (Web Audio; the click is a user gesture,
+// so its own AudioContext is allowed to start). Landing a hit on the wizard
+// blows him into gibs with a "💀 WIZARD DOWN" popup; he respawns 3.5s later
+// with a poof. Scene clicks stopPropagation so they don't toggle the card's
+// maxi zoom; the 🚨/🚁 switches are exempt (closest('a,button')).
+(() => {
+  const grid = document.querySelector('.chart-grid');
+  const wizEl = document.getElementById('wiz');
+  if (!grid || !wizEl) return;
+  let boomCtx = null, wizDead = false;
+  function boomSound(big){
+    try {
+      if (!boomCtx) boomCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (boomCtx.state === 'suspended') boomCtx.resume();
+      const ac = boomCtx, t = ac.currentTime;
+      const len = Math.floor(ac.sampleRate * 0.5);
+      const buf = ac.createBuffer(1, len, ac.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+      const src = ac.createBufferSource(); src.buffer = buf;
+      const flt = ac.createBiquadFilter(); flt.type = 'lowpass';
+      flt.frequency.setValueAtTime(big ? 1200 : 900, t);
+      flt.frequency.exponentialRampToValueAtTime(80, t + 0.45);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(big ? 0.22 : 0.14, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+      const sub = ac.createOscillator(); sub.type = 'sine';
+      sub.frequency.setValueAtTime(big ? 100 : 70, t);
+      sub.frequency.exponentialRampToValueAtTime(28, t + 0.4);
+      const sg = ac.createGain();
+      sg.gain.setValueAtTime(big ? 0.25 : 0.15, t);
+      sg.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+      src.connect(flt).connect(g).connect(ac.destination);
+      sub.connect(sg).connect(ac.destination);
+      src.start(t); sub.start(t); sub.stop(t + 0.5);
+    } catch {}
+  }
+  function spark(x, y, ang, dist, size, color, dur){
+    const s = document.createElement('div');
+    s.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:${size}px;height:${size}px;` +
+      `background:${color};z-index:30;pointer-events:none;box-shadow:0 0 6px ${color}`;
+    grid.appendChild(s);
+    const dx = Math.cos(ang) * dist, dy = Math.sin(ang) * dist;
+    s.animate([
+      { transform: 'translate(-50%,-50%)', opacity: 1 },
+      { transform: `translate(${dx - 8}px,${dy + 14}px) rotate(${(Math.random() * 2 - 1) * 240}deg)`, opacity: 0 }
+    ], { duration: dur, easing: 'cubic-bezier(.15,.6,.4,1)' }).onfinish = () => s.remove();
+  }
+  function explode(x, y, big){
+    const fl = document.createElement('div');
+    fl.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:0;height:0;border-radius:50%;` +
+      `z-index:30;pointer-events:none;background:radial-gradient(circle,#fff8d0 0%,#ffb347 35%,rgba(255,79,0,.85) 60%,transparent 70%)`;
+    grid.appendChild(fl);
+    fl.animate([
+      { width: '0px', height: '0px', opacity: 1 },
+      { width: (big ? 150 : 90) + 'px', height: (big ? 150 : 90) + 'px', opacity: 1, offset: .25 },
+      { width: (big ? 190 : 110) + 'px', height: (big ? 190 : 110) + 'px', opacity: 0 }
+    ], { duration: big ? 550 : 420, easing: 'ease-out' }).onfinish = () => fl.remove();
+    const ring = document.createElement('div');
+    ring.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:0;height:0;border-radius:50%;` +
+      `z-index:30;pointer-events:none;border:2px solid rgba(255,214,120,.8)`;
+    grid.appendChild(ring);
+    ring.animate([
+      { width: '0px', height: '0px', opacity: 1 },
+      { width: (big ? 220 : 130) + 'px', height: (big ? 220 : 130) + 'px', opacity: 0 }
+    ], { duration: big ? 600 : 450, easing: 'cubic-bezier(.1,.7,.3,1)' }).onfinish = () => ring.remove();
+    const n = big ? 26 : 14;
+    const cols = ['#ffd589', '#ffb347', '#ff9de4', '#fff3c4', '#ff6b4a'];
+    for (let i = 0; i < n; i++){
+      spark(x, y, Math.random() * Math.PI * 2, (big ? 40 : 26) + Math.random() * (big ? 90 : 55),
+        3 + Math.random() * 4, cols[i % cols.length], 500 + Math.random() * 450);
+    }
+    for (let i = 0; i < (big ? 5 : 3); i++){
+      const sm = document.createElement('div');
+      sm.style.cssText = `position:absolute;left:${x + (Math.random() * 24 - 12)}px;top:${y + (Math.random() * 10 - 5)}px;` +
+        `width:14px;height:14px;border-radius:50%;z-index:29;pointer-events:none;` +
+        `background:radial-gradient(circle,rgba(70,70,80,.55),transparent 70%)`;
+      grid.appendChild(sm);
+      sm.animate([
+        { transform: 'translate(-50%,-50%) scale(.4)', opacity: .8 },
+        { transform: `translate(${Math.random() * 30 - 15}px,-${28 + Math.random() * 26}px) scale(${1.8 + Math.random()})`, opacity: 0 }
+      ], { duration: 700 + Math.random() * 400, easing: 'ease-out' }).onfinish = () => sm.remove();
+    }
+    boomSound(big);
+  }
+  function scorePopup(x, y, txt){
+    const p = document.createElement('div');
+    p.textContent = txt;
+    p.style.cssText = `position:absolute;left:${x}px;top:${y - 18}px;z-index:31;pointer-events:none;` +
+      `font:700 13px/1.2 ui-monospace,monospace;color:#ffd589;text-shadow:0 0 8px rgba(255,180,60,.8);white-space:nowrap`;
+    grid.appendChild(p);
+    p.animate([
+      { transform: 'translate(-50%,0)', opacity: 0 },
+      { transform: 'translate(-50%,-10px)', opacity: 1, offset: .2 },
+      { transform: 'translate(-50%,-46px)', opacity: 0 }
+    ], { duration: 1300, easing: 'ease-out' }).onfinish = () => p.remove();
+  }
+  grid.addEventListener('click', (e) => {
+    if (e.target.closest('a,button')) return; // switches stay switches
+    e.stopPropagation(); // bombs, not maxi-zoom toggles
+    const gr = grid.getBoundingClientRect();
+    const x = e.clientX - gr.left, y = e.clientY - gr.top;
+    const wr = wizEl.getBoundingClientRect();
+    const hit = !wizDead &&
+      e.clientX >= wr.left - 9 && e.clientX <= wr.right + 9 &&
+      e.clientY >= wr.top - 7 && e.clientY <= wr.bottom + 7;
+    if (hit){
+      wizDead = true;
+      wizEl.classList.add('dead');
+      explode(x, y, true);
+      const wx = wr.left - gr.left + wr.width / 2, wy = wr.top - gr.top + wr.height / 2;
+      const cols = ['#7ef0c9', '#eafff6', '#ffd589', '#3ec9a7', '#ffffff', '#a8ffe3'];
+      for (let i = 0; i < 26; i++){
+        spark(wx, wy, Math.random() * Math.PI * 2, 34 + Math.random() * 90,
+          3 + Math.random() * 5, cols[i % cols.length], 600 + Math.random() * 500);
+      }
+      scorePopup(x, y, '💀 WIZARD DOWN');
+      setTimeout(() => {
+        wizDead = false;
+        wizEl.classList.remove('dead');
+        requestAnimationFrame(() => {
+          const nr = wizEl.getBoundingClientRect();
+          const nx = nr.left - gr.left + nr.width / 2, ny = nr.top - gr.top + nr.height / 2;
+          explode(nx, ny, false);
+          scorePopup(nx, ny, "✨ he's back");
+        });
+      }, 3500);
+    } else {
+      explode(x, y, false);
+    }
+  });
+})();
 // ---- gold spark particles off the bars (canvas) ----
 // Emitters sit at each bar top; intensity scales with the day's share of the
 // week and spikes for today + the peak day. Fully self-throttling: pauses when
